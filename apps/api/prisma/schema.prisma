@@ -1,0 +1,81 @@
+// Modèle de données : fondations (société, tiers, contacts, audit).
+// Voir le cahier des charges, section « Modèle de données principal ».
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TypeTiers {
+  CLIENT
+  PROSPECT
+  FOURNISSEUR
+}
+
+model Societe {
+  id          String   @id @default(uuid())
+  raisonSociale String
+  siren       String?  @unique
+  tvaIntracom String?
+  adresse     String?
+  codePostal  String?
+  ville       String?
+  createdAt   DateTime @default(now())
+  tiers       Tiers[]
+}
+
+model Tiers {
+  id                  String    @id @default(uuid())
+  societeId           String
+  societe             Societe   @relation(fields: [societeId], references: [id])
+  code                String
+  type                TypeTiers @default(CLIENT)
+  raisonSociale       String
+  siren               String?
+  tvaIntracom         String?
+  intraGroupe         Boolean   @default(false)
+  adresse             String?
+  codePostal          String?
+  ville               String?
+  pays                String    @default("France")
+  telephone           String?
+  emailFacturation    String?
+  conditionsPaiement  String?
+  grilleTarifaire     String?
+  source              String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  contacts            Contact[]
+
+  @@unique([societeId, code])
+  @@unique([societeId, siren])
+}
+
+model Contact {
+  id        String   @id @default(uuid())
+  tiersId   String
+  tiers     Tiers    @relation(fields: [tiersId], references: [id], onDelete: Cascade)
+  nom       String
+  fonction  String?
+  email     String?
+  telephone String?
+  createdAt DateTime @default(now())
+}
+
+// Journal d'audit append-only : chaque ligne contient l'empreinte de la précédente.
+model JournalAudit {
+  id          BigInt   @id @default(autoincrement())
+  horodatage  DateTime @default(now())
+  utilisateur String
+  action      String
+  objet       String
+  objetId     String
+  avant       Json?
+  apres       Json?
+  empreinte   String   @unique
+  precedente  String?
+}

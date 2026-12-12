@@ -1,0 +1,32 @@
+/** Contrôles des identifiants d'entreprise français. */
+
+export function normaliserSiren(valeur: unknown): string | null {
+  if (valeur === null || valeur === undefined) return null;
+  const chiffres = String(valeur).replace(/\D/g, "");
+  return chiffres.length === 0 ? null : chiffres;
+}
+
+/** Un SIREN valide compte 9 chiffres et respecte la clé de Luhn. */
+export function sirenValide(siren: string): boolean {
+  if (!/^\d{9}$/.test(siren)) return false;
+  let somme = 0;
+  for (let i = 0; i < 9; i++) {
+    let n = Number(siren[8 - i]);
+    if (i % 2 === 1) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    somme += n;
+  }
+  return somme % 10 === 0;
+}
+
+/** Numéro de TVA intracommunautaire français calculé depuis le SIREN. */
+export function tvaDepuisSiren(siren: string): string {
+  const cle = (12 + 3 * (Number(siren) % 97)) % 97;
+  return `FR${String(cle).padStart(2, "0")}${siren}`;
+}
+
+export function tvaCoherente(tva: string, siren: string): boolean {
+  return tva.replace(/\s/g, "").toUpperCase() === tvaDepuisSiren(siren);
+}
