@@ -5,21 +5,28 @@ import { analyserClasseur } from "../domain/importClients.js";
 import { normaliserSiren, sirenValide, tvaDepuisSiren } from "../domain/identifiants.js";
 import { journaliser } from "../auditStore.js";
 
-const corpsClient = z.object({
+// Schéma sans valeurs par défaut : une modification partielle ne doit jamais écraser un champ non envoyé.
+const champsClient = z.object({
   code: z.string().min(1).max(30),
-  type: z.enum(["CLIENT", "PROSPECT", "FOURNISSEUR"]).default("CLIENT"),
+  type: z.enum(["CLIENT", "PROSPECT", "FOURNISSEUR"]),
   raisonSociale: z.string().min(1).max(200),
   siren: z.string().nullish(),
   tvaIntracom: z.string().nullish(),
-  intraGroupe: z.boolean().default(false),
+  intraGroupe: z.boolean(),
   adresse: z.string().nullish(),
   codePostal: z.string().nullish(),
   ville: z.string().nullish(),
-  pays: z.string().default("France"),
+  pays: z.string(),
   telephone: z.string().nullish(),
   emailFacturation: z.string().email().nullish(),
   conditionsPaiement: z.string().nullish(),
   grilleTarifaire: z.string().nullish(),
+});
+
+const corpsCreation = champsClient.extend({
+  type: champsClient.shape.type.default("CLIENT"),
+  intraGroupe: z.boolean().default(false),
+  pays: z.string().default("France"),
 });
 
 export async function societeCourante(prisma: PrismaClient) {
@@ -49,7 +56,7 @@ export function routesClients(app: FastifyInstance, prisma: PrismaClient) {
   });
 
   app.post("/api/clients", async (req, reply) => {
-    const data = corpsClient.parse(req.body);
+    const data = corpsCreation.parse(req.body);
     const siren = normaliserSiren(data.siren);
     if (siren && !sirenValide(siren)) return reply.code(400).send({ message: `SIREN invalide : ${siren}.` });
     const societe = await societeCourante(prisma);
@@ -63,7 +70,7 @@ export function routesClients(app: FastifyInstance, prisma: PrismaClient) {
 
   app.put("/api/clients/:id", async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const data = corpsClient.partial().parse(req.body);
+    const data = champsClient.partial().parse(req.body);
     const siren = data.siren === undefined ? undefined : normaliserSiren(data.siren);
     if (siren && !sirenValide(siren)) return reply.code(400).send({ message: `SIREN invalide : ${siren}.` });
     const avant = await prisma.tiers.findUnique({ where: { id } });
