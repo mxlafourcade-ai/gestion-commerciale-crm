@@ -29,7 +29,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Migrations
         working-directory: apps/api
-        run: npx prisma migrate deploy
+        run: npx prisma generate && npx prisma migrate deploy
       - name: API - typage et tests
         working-directory: apps/api
         run: npx tsc --noEmit && pnpm test
