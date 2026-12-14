@@ -99,6 +99,8 @@ services:
       AWS_ACCESS_KEY_ID: ${S3_CLE_ACCES:-}
       AWS_SECRET_ACCESS_KEY: ${S3_CLE_SECRETE:-}
       AWS_DEFAULT_REGION: ${S3_REGION:-}
+      AZURE_ACCOUNT_NAME: ${AZURE_COMPTE_STOCKAGE:-}
+      AZURE_ACCOUNT_KEY: ${AZURE_CLE_STOCKAGE:-}
     volumes:
       # Sauvegardes locales, visibles sur le serveur dans deploiement/sauvegardes/.
       - ./sauvegardes:/sauvegardes

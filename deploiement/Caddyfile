@@ -4,9 +4,9 @@
 {$DOMAINE} {
 	encode zstd gzip
 
-	# Fichiers envoyés (imports Excel, enregistrements audio) : 100 Mo au plus.
+	# Fichiers envoyés (imports Excel, enregistrements audio) : 320 Mo au plus (l'API accepte 300 Mo d'audio).
 	request_body {
-		max_size 100MB
+		max_size 320MB
 	}
 
 	header {

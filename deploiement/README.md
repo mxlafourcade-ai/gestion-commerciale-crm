@@ -1,6 +1,6 @@
 # Mise en ligne de la gestion commerciale
 
-Ce guide décrit pas à pas l'installation du logiciel sur un serveur loué (VPS), sa mise à jour, ses sauvegardes et la restauration d'une sauvegarde. Il ne demande aucune compétence de développeur : il suffit de recopier les commandes, une par une.
+Ce guide décrit pas à pas l'installation du logiciel sur un serveur Linux (machine virtuelle sur l'Azure du Groupe, choix retenu, ou serveur loué), sa mise à jour, ses sauvegardes et la restauration d'une sauvegarde. Il ne demande aucune compétence de développeur : il suffit de recopier les commandes, une par une.
 
 Toutes les commandes du type `ssh …` se tapent dans **PowerShell** sous Windows (menu Démarrer, tapez « PowerShell »). Les autres se tapent **sur le serveur**, une fois connecté avec `ssh`.
 
@@ -23,7 +23,51 @@ Les fichiers audio temporaires (enregistrements de rendez-vous) sont dans un esp
 
 ---
 
-## 1. Commander le serveur et le stockage des sauvegardes
+## 1. Sur l'Azure du Groupe (choix retenu)
+
+Le logiciel s'installe sur une **machine virtuelle Linux** dans l'abonnement Azure du Groupe. Tout le reste du guide (étapes 2 à 9) est identique. Il faut un compte qui a le droit de créer des ressources dans un groupe de ressources : à demander à l'informatique du Groupe si ce n'est pas le cas.
+
+### a) Créer la machine virtuelle
+
+Portail Azure (portal.azure.com) → **Machines virtuelles** → **Créer** → **Machine virtuelle Azure** :
+- **Groupe de ressources** : en créer un, par exemple `rg-gestion-commerciale` (tout ce qui concerne le logiciel y sera rangé) ;
+- **Région** : **France Central** (Paris) ;
+- **Image** : **Ubuntu Server 24.04 LTS** ;
+- **Taille** : 2 vCPU et 4 Go de mémoire, par exemple **B2s** ou **B2as_v2** (série B, économique) ;
+- **Authentification** : **Clé publique SSH**, nom d'utilisateur `gestion`, source « Utiliser une clé existante », et collez le contenu de votre fichier `.pub` (étape 2) ;
+- **Ports d'entrée publics** : autoriser **SSH (22), HTTP (80) et HTTPS (443)** ;
+- **Disques** : disque du système **SSD Standard** ou **SSD Premium**, 64 Go ;
+- **Réseau** : adresse IP publique **statique** (dans l'onglet Réseau, cliquez sur l'IP publique proposée puis choisissez « Statique ») : elle ne changera plus, ce qui est indispensable pour le nom de domaine.
+
+Conseil de sécurité : une fois l'installation terminée, dans **Réseau → Règles de port d'entrée**, limitez la règle SSH (22) à l'adresse IP du bureau.
+
+### b) Créer le stockage des sauvegardes
+
+Portail Azure → **Comptes de stockage** → **Créer** :
+- même groupe de ressources, **région France South** (Marseille) de préférence, pour que les sauvegardes ne soient pas au même endroit que le serveur ;
+- **Performance** : Standard ; **Redondance** : LRS suffit (ZRS ou GRS si le Groupe le souhaite) ;
+- une fois créé : **Conteneurs** → **+ Conteneur** → nom `sauvegardes-gestion`, accès **privé** ;
+- **Clés d'accès** → notez le **nom du compte de stockage** et la **key1**.
+
+Dans le fichier `.env` (étape 5c), remplissez :
+```
+RESTIC_REPOSITORY=azure:sauvegardes-gestion:/
+AZURE_COMPTE_STOCKAGE=<nom du compte de stockage>
+AZURE_CLE_STOCKAGE=<key1>
+```
+Les champs `S3_…` restent vides.
+
+### c) Coût
+
+Avec une machine de la série B à 2 vCPU / 4 Go, un disque de 64 Go et quelques Go de sauvegardes, comptez de l'ordre de **35 à 50 € HT par mois** au tarif public (moins avec une réservation d'un an ou les remises du contrat du Groupe). Vérifiez avec le **calculateur de prix Azure** (azure.microsoft.com/fr-fr/pricing/calculator) avant de créer les ressources.
+
+### d) La suite
+
+Passez directement à l'**étape 2** (clé SSH), puis à l'**étape 3** (nom de domaine, avec l'IP statique de la machine), puis à l'**étape 4**. Le script `installer-serveur.sh` fonctionne tel quel sur la machine Azure (l'utilisateur `gestion` existe déjà : le script le détecte).
+
+---
+
+## 1 bis. Autre possibilité : serveur loué chez OVHcloud ou Scaleway
 
 ### Taille du serveur
 
@@ -187,7 +231,7 @@ nano .env
 - `DOMAINE=gestion.mondomaine.fr`
 - `URL_PUBLIQUE=https://gestion.mondomaine.fr`
 - `RESTIC_REPOSITORY`, `S3_CLE_ACCES`, `S3_CLE_SECRETE` et `S3_REGION` : le stockage des sauvegardes (exemples dans le fichier) ;
-- les clés `ANTHROPIC_API_KEY` et `MISTRAL_API_KEY`, ainsi que les réglages `MICROSOFT_…`, si vous utilisez ces fonctions.
+- les clés `ANTHROPIC_API_KEY` et `MISTRAL_API_KEY`, ainsi que les réglages `MICROSOFT_…`, si vous utilisez ces fonctions (pour Microsoft 365, suivez [MICROSOFT-365.md](MICROSOFT-365.md)).
 
 Pour enregistrer dans `nano` : Ctrl+O puis Entrée. Pour quitter : Ctrl+X.
 
