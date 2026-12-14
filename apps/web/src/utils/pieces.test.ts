@@ -173,6 +173,7 @@ describe("statuts", () => {
     expect(libelles("DEVIS", "REFUSE")).toEqual(["Repasser en brouillon"]);
     expect(libelles("DEVIS", "ACCEPTE")).toEqual([]);
     expect(libelles("COMMANDE", "EN_COURS")).toEqual(["Annuler"]);
+    expect(libelles("COMMANDE", "PREPAREE")).toEqual(["Marquer livrée"]);
     expect(libelles("COMMANDE", "LIVREE")).toEqual([]);
     expect(pieceModifiable("ACCEPTE")).toBe(false);
     expect(pieceModifiable("EN_COURS")).toBe(true);

@@ -161,6 +161,8 @@ export function actionsDisponibles(type: TypePiece, statut: StatutPiece): Action
     }
   } else if (statut === "EN_COURS") {
     a.push({ code: "statut", statut: "ANNULEE", libelle: "Annuler", confirmation: "Annuler cette commande ? Elle ne pourra plus être modifiée." });
+  } else if (statut === "PREPAREE") {
+    a.push({ code: "statut", statut: "LIVREE", libelle: "Marquer livrée", confirmation: "Marquer cette commande comme livrée au client ?" });
   }
   return a;
 }

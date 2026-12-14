@@ -42,6 +42,12 @@ describe("API stock et préparation", () => {
     expect(stock.find((s: { id: string }) => s.id === service)).toBeUndefined();
   });
 
+  it("refuse un dépôt en double", async () => {
+    const r = await post("/api/depots", { code: "NIORT", libelle: "Doublon" });
+    expect(r.statusCode).toBe(409);
+    expect(r.json().message).toBe("Un dépôt avec ce code existe déjà.");
+  });
+
   it("inventorie, transfère et refuse un stock négatif", async () => {
     expect((await post("/api/stock/inventaire", { depotId, articleId: cable, quantiteComptee: 9 })).json().ecart).toBe(-1);
     expect((await post("/api/stock/inventaire", { depotId, articleId: ecran, quantiteComptee: 2 })).statusCode).toBe(400);

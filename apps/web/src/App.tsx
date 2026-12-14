@@ -8,6 +8,14 @@ import { AssistantArticle } from "./pages/AssistantArticle";
 import { ListePieces } from "./pages/ListePieces";
 import { PagePiece } from "./pages/EditeurPiece";
 import { ImpressionPiece } from "./pages/ImpressionPiece";
+import { PageStock } from "./pages/PageStock";
+import { StockArticle } from "./pages/StockArticle";
+import { OperationStock } from "./pages/OperationStock";
+import { Inventaire } from "./pages/Inventaire";
+import { RechercheSeries } from "./pages/RechercheSeries";
+import { ListePreparations } from "./pages/ListePreparations";
+import { PagePreparation } from "./pages/PagePreparation";
+import { ImpressionPreparation } from "./pages/ImpressionPreparation";
 
 export function App() {
   return (
@@ -24,6 +32,8 @@ export function App() {
           <NavLink to="/articles">Articles</NavLink>
           <NavLink to="/devis">Devis</NavLink>
           <NavLink to="/commandes">Commandes</NavLink>
+          <NavLink to="/preparations">Préparations</NavLink>
+          <NavLink to="/stock">Stock</NavLink>
         </nav>
       </header>
       <main className="contenu">
@@ -43,6 +53,18 @@ export function App() {
           <Route path="/commandes" element={<ListePieces key="commandes" type="COMMANDE" />} />
           <Route path="/commandes/:id" element={<PagePiece type="COMMANDE" />} />
           <Route path="/pieces/:id/impression" element={<ImpressionPiece />} />
+          <Route path="/stock" element={<PageStock />} />
+          <Route path="/stock/articles/:id" element={<StockArticle />} />
+          <Route path="/stock/reception" element={<OperationStock key="reception" type="reception" />} />
+          <Route path="/stock/sortie" element={<OperationStock key="sortie" type="sortie" />} />
+          <Route path="/stock/retour" element={<OperationStock key="retour" type="retour" />} />
+          <Route path="/stock/transfert" element={<OperationStock key="transfert" type="transfert" />} />
+          <Route path="/stock/inventaire" element={<Inventaire />} />
+          <Route path="/stock/series" element={<RechercheSeries />} />
+          <Route path="/preparations" element={<ListePreparations />} />
+          <Route path="/preparations/:id" element={<PagePreparation />} />
+          <Route path="/preparations/:id/bon-de-preparation" element={<ImpressionPreparation key="preparation" doc="preparation" />} />
+          <Route path="/preparations/:id/bon-de-livraison" element={<ImpressionPreparation key="livraison" doc="livraison" />} />
           <Route path="*" element={<p>Page introuvable. <Link to="/clients">Retour aux clients</Link></p>} />
         </Routes>
       </main>

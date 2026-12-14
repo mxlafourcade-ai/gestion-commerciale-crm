@@ -1,4 +1,29 @@
-import type { Article, ArticleSaisi, ClientSaisi, Famille, FournisseurResume, LienFournisseur, LienFournisseurSaisi, Piece, PieceResume, PieceSaisie, PropositionArticle, ResultatImport, StatutPiece, Tiers, TypePiece } from "./types";
+import type {
+  Article,
+  ArticleSaisi,
+  ClientSaisi,
+  Depot,
+  Famille,
+  FicheStock,
+  FournisseurResume,
+  LienFournisseur,
+  LienFournisseurSaisi,
+  LigneEtatStock,
+  LigneOperationStock,
+  NumeroSerie,
+  Piece,
+  PieceResume,
+  PieceSaisie,
+  Preparation,
+  PreparationResume,
+  PropositionArticle,
+  ResultatImport,
+  StatutPiece,
+  StatutPreparation,
+  StatutSerie,
+  Tiers,
+  TypePiece,
+} from "./types";
 
 /** Erreur renvoyée par l'API, avec le message destiné à l'utilisateur. */
 export class ErreurApi extends Error {
@@ -56,6 +81,16 @@ const LIBELLES: Record<string, string> = {
   prixUnitaireHT: "Prix unitaire HT",
   remisePct: "Remise",
   statut: "Statut",
+  depotId: "Dépôt",
+  depotSourceId: "Dépôt de départ",
+  depotDestinationId: "Dépôt d'arrivée",
+  reference: "Référence",
+  commentaire: "Commentaire",
+  numerosSerie: "Numéros de série",
+  quantiteComptee: "Quantité comptée",
+  quantitePreparee: "Quantité préparée",
+  articleId: "Article",
+  libelle: "Libellé",
 };
 
 interface IssueZod {
@@ -173,6 +208,69 @@ export const api = {
 
   transformerDevis: (id: string, referenceClient: string | null) =>
     requete<Piece>(`/api/pieces/${encodeURIComponent(id)}/transformer`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ referenceClient }) }),
+
+  // --- Stock ---
+
+  listerDepots: (signal?: AbortSignal) => requete<Depot[]>("/api/depots", { signal }),
+
+  creerDepot: (data: { code: string; libelle: string }) =>
+    requete<Depot>("/api/depots", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  etatStock: (filtres: { q?: string; depotId?: string; alertes?: boolean }, signal?: AbortSignal) => {
+    const p = new URLSearchParams();
+    if (filtres.q) p.set("q", filtres.q);
+    if (filtres.depotId) p.set("depotId", filtres.depotId);
+    if (filtres.alertes) p.set("alertes", "oui");
+    const qs = p.toString();
+    return requete<LigneEtatStock[]>(`/api/stock${qs ? `?${qs}` : ""}`, { signal });
+  },
+
+  ficheStock: (articleId: string, signal?: AbortSignal) => requete<FicheStock>(`/api/stock/articles/${encodeURIComponent(articleId)}`, { signal }),
+
+  receptionner: (data: { depotId: string; fournisseurId?: string | null; reference?: string | null; commentaire?: string | null; lignes: LigneOperationStock[] }) =>
+    requete<{ groupe: string }>("/api/stock/receptions", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  sortirStock: (data: { depotId: string; commentaire: string; lignes: LigneOperationStock[] }) =>
+    requete<{ groupe: string }>("/api/stock/sorties", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  retourClient: (data: { depotId: string; reference?: string | null; commentaire?: string | null; lignes: LigneOperationStock[] }) =>
+    requete<{ groupe: string }>("/api/stock/retours", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  transferer: (data: { depotSourceId: string; depotDestinationId: string; commentaire?: string | null; lignes: LigneOperationStock[] }) =>
+    requete<{ groupe: string }>("/api/stock/transferts", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  inventorier: (data: { depotId: string; articleId: string; quantiteComptee: number; commentaire?: string | null }) =>
+    requete<{ ecart: number }>("/api/stock/inventaire", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  listerSeries: (filtres: { q?: string; articleId?: string; statut?: StatutSerie; depotId?: string }, signal?: AbortSignal) => {
+    const p = new URLSearchParams();
+    if (filtres.q) p.set("q", filtres.q);
+    if (filtres.articleId) p.set("articleId", filtres.articleId);
+    if (filtres.statut) p.set("statut", filtres.statut);
+    if (filtres.depotId) p.set("depotId", filtres.depotId);
+    const qs = p.toString();
+    return requete<NumeroSerie[]>(`/api/series${qs ? `?${qs}` : ""}`, { signal });
+  },
+
+  // --- Préparation des commandes ---
+
+  listerPreparations: (filtres: { statut?: StatutPreparation; commandeId?: string }, signal?: AbortSignal) => {
+    const p = new URLSearchParams();
+    if (filtres.statut) p.set("statut", filtres.statut);
+    if (filtres.commandeId) p.set("commandeId", filtres.commandeId);
+    const qs = p.toString();
+    return requete<PreparationResume[]>(`/api/preparations${qs ? `?${qs}` : ""}`, { signal });
+  },
+
+  lirePreparation: (id: string, signal?: AbortSignal) => requete<Preparation>(`/api/preparations/${encodeURIComponent(id)}`, { signal }),
+
+  creerPreparation: (commandeId: string, data: { depotId?: string; commentaire?: string | null } = {}) =>
+    requete<Preparation>(`/api/pieces/${encodeURIComponent(commandeId)}/preparations`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  validerPreparation: (id: string, lignes: { id: string; quantitePreparee: number; numerosSerie?: string[] }[]) =>
+    requete<Preparation>(`/api/preparations/${encodeURIComponent(id)}/valider`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ lignes }) }),
+
+  annulerPreparation: (id: string) => requete<Preparation>(`/api/preparations/${encodeURIComponent(id)}/annuler`, { method: "POST", headers: JSON_HEADERS, body: "{}" }),
 };
 
 export function messageErreur(e: unknown): string {

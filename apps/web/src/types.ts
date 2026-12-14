@@ -297,3 +297,142 @@ export interface PieceSaisie {
   notes: string | null;
   lignes: LignePieceSaisie[];
 }
+
+// --- Stock et préparation ---
+
+export interface Depot {
+  id: string;
+  code: string;
+  libelle: string;
+  actif: boolean;
+  createdAt: string;
+}
+
+/** Ligne de l'état du stock (GET /api/stock). */
+export interface LigneEtatStock {
+  id: string;
+  code: string;
+  designation: string;
+  marque: string | null;
+  suiviSerie: boolean;
+  actif: boolean;
+  prixAchatHT: number | null;
+  parDepot: Record<string, number>;
+  enStock: number;
+  reserve: number;
+  disponible: number;
+  coutMoyen: number | null;
+  valeur: number | null;
+}
+
+export type MotifMouvement = "RECEPTION" | "PREPARATION" | "RETOUR" | "TRANSFERT" | "INVENTAIRE" | "CASSE";
+export type StatutSerie = "EN_STOCK" | "LIVRE" | "HORS_STOCK";
+
+export interface MouvementStock {
+  id: string;
+  date: string;
+  motif: MotifMouvement;
+  articleId: string;
+  depotId: string;
+  quantite: number;
+  prixUnitaireHT: number | null;
+  reference: string | null;
+  fournisseurId: string | null;
+  pieceId: string | null;
+  preparationId: string | null;
+  groupe: string | null;
+  commentaire: string | null;
+  utilisateur: string;
+  depot: { code: string };
+  numeroSerie: { numero: string } | null;
+  article?: { code: string; designation: string };
+}
+
+export interface NumeroSerie {
+  id: string;
+  articleId: string;
+  numero: string;
+  statut: StatutSerie;
+  depotId: string | null;
+  dateEntree: string;
+  dateSortie: string | null;
+  clientId: string | null;
+  pieceId: string | null;
+  finGarantie: string | null;
+  depot: { code: string } | null;
+  article?: { id: string; code: string; designation: string };
+  client?: { id: string; code: string; raisonSociale: string } | null;
+  piece?: { id: string; numero: string } | null;
+}
+
+export interface FicheStock {
+  article: { id: string; code: string; designation: string; suiviSerie: boolean; type: TypeArticle; garantieMois: number | null };
+  parDepot: { depotId: string; code: string; libelle: string; quantite: number }[];
+  reserve: number;
+  mouvements: MouvementStock[];
+  series: NumeroSerie[];
+}
+
+/** Ligne envoyée aux opérations de stock (réception, sortie, retour, transfert). */
+export interface LigneOperationStock {
+  articleId: string;
+  quantite: number;
+  prixUnitaireHT?: number | null;
+  numerosSerie?: string[];
+}
+
+export type StatutPreparation = "A_PREPARER" | "VALIDEE" | "ANNULEE";
+
+export interface PreparationResume {
+  id: string;
+  numero: string;
+  statut: StatutPreparation;
+  date: string;
+  dateValidation: string | null;
+  commandeId: string;
+  depotId: string;
+  commentaire: string | null;
+  commande: { id: string; numero: string; clientNom: string };
+  depot: { code: string };
+  _count: { lignes: number };
+}
+
+export interface LignePreparation {
+  id: string;
+  preparationId: string;
+  lignePieceId: string;
+  articleId: string;
+  article: { id: string; code: string; designation: string; suiviSerie: boolean; unite: string };
+  lignePiece: { ordre: number; designation: string; quantite: number };
+  quantiteDemandee: number;
+  quantitePreparee: number;
+  series: { numero: string; finGarantie: string | null }[];
+  /** Présents sur GET /api/preparations/:id uniquement. */
+  enStock?: number;
+  seriesDisponibles?: string[];
+}
+
+export interface Preparation {
+  id: string;
+  numero: string;
+  statut: StatutPreparation;
+  date: string;
+  dateValidation: string | null;
+  commandeId: string;
+  depotId: string;
+  commentaire: string | null;
+  commande: {
+    id: string;
+    numero: string;
+    statut: StatutPiece;
+    clientId: string;
+    clientNom: string;
+    clientAdresse: string | null;
+    clientCodePostal: string | null;
+    clientVille: string | null;
+    referenceClient: string | null;
+    objet: string | null;
+  };
+  depot: Depot;
+  lignes: LignePreparation[];
+}

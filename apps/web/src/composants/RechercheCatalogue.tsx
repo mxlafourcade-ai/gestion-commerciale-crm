@@ -16,7 +16,11 @@ const MAX_RESULTATS = 8;
 export function RechercheCatalogue(props: {
   champ: RefObject<HTMLInputElement | null>;
   onArticle: (a: Article, options: { quantite: number; avecDescription: boolean }) => void;
-  onLigneLibre: (designation: string, quantite: number) => void;
+  /** Absent : pas de ligne libre (écrans de stock, où seuls les articles du catalogue ont un sens). */
+  onLigneLibre?: (designation: string, quantite: number) => void;
+  /** Mode stock : libellé et aide adaptés, pas d'option « description », articles non stockés signalés. */
+  stock?: boolean;
+  libelle?: string;
 }) {
   const id = useId();
   const [saisie, setSaisie] = useState("");
@@ -68,6 +72,7 @@ export function RechercheCatalogue(props: {
   };
 
   const ajouterLibre = () => {
+    if (!props.onLigneLibre) return;
     props.onLigneLibre(recherche, quantite);
     setSaisie("");
     setResultats([]);
@@ -105,7 +110,7 @@ export function RechercheCatalogue(props: {
     <div className="catalogue">
       <div className="catalogue-saisie">
         <label htmlFor={id} className="libelle-champ">
-          Ajouter un article
+          {props.libelle ?? "Ajouter un article"}
         </label>
         <div className="combo">
           <input
@@ -157,12 +162,25 @@ export function RechercheCatalogue(props: {
                     {a.designation}
                     <small className="discret">{[a.marque, a.referenceFabricant].filter(Boolean).join(" · ")}</small>
                   </span>
-                  <span className="nombre">{a.prixVenteHT == null ? <span className="badge alerte-badge">Prix à fixer</span> : `${euros(a.prixVenteHT)} HT`}</span>
+                  <span className="nombre">
+                    {props.stock ? (
+                      a.type === "STOCKE" ? (
+                        a.suiviSerie && <span className="badge neutre">N° de série</span>
+                      ) : (
+                        <span className="badge alerte-badge">Non stocké</span>
+                      )
+                    ) : a.prixVenteHT == null ? (
+                      <span className="badge alerte-badge">Prix à fixer</span>
+                    ) : (
+                      `${euros(a.prixVenteHT)} HT`
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
         </div>
+        {!props.stock && (
         <label className="case-filtre">
           <input
             type="checkbox"
@@ -174,16 +192,21 @@ export function RechercheCatalogue(props: {
           />
           Ajouter la description
         </label>
+        )}
       </div>
       <p id={`${id}-aide`} className="aide">
-        Entrée ajoute l'article surligné (flèches ↑ ↓ pour choisir). Astuce : « 3*p2726he » ajoute 3 unités.
+        {props.stock
+          ? "Entrée choisit l'article surligné (flèches ↑ ↓ pour choisir). Le code-barres de l'article fonctionne aussi."
+          : "Entrée ajoute l'article surligné (flèches ↑ ↓ pour choisir). Astuce : « 3*p2726he » ajoute 3 unités."}
       </p>
       {aucunResultat && (
         <div className="catalogue-vide" role="status">
           <span>Aucun article trouvé pour « {recherche} ».</span>
-          <button type="button" className="bouton petit" onClick={ajouterLibre}>
-            Ligne libre (Entrée)
-          </button>
+          {props.onLigneLibre && (
+            <button type="button" className="bouton petit" onClick={ajouterLibre}>
+              Ligne libre (Entrée)
+            </button>
+          )}
           <a className="bouton petit" href={`/articles/assistant?texte=${encodeURIComponent(recherche)}`} target="_blank" rel="noopener">
             Créer cet article avec l'IA ↗
           </a>

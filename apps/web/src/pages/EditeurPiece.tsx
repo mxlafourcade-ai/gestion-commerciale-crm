@@ -6,6 +6,7 @@ import { Champ } from "../composants/Champ";
 import { ChoixClient, type ClientChoisi } from "../composants/ChoixClient";
 import { RechercheCatalogue } from "../composants/RechercheCatalogue";
 import { BadgeStatut } from "../composants/BadgeStatut";
+import { PreparationsCommande } from "../composants/PreparationsCommande";
 import { TAUX_TVA } from "../utils/articles";
 import { euros, pourcentage } from "../utils/prix";
 import {
@@ -302,6 +303,8 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
           ))}
         </p>
       )}
+
+      {piece && piece.type === "COMMANDE" && <PreparationsCommande piece={piece} avantAction={avantAction} />}
 
       {transformation !== null && (
         <form
