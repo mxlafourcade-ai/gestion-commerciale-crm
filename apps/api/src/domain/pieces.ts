@@ -2,10 +2,10 @@
 // Montants en BigInt (dix-millionièmes d'euro) pour rester exacts même sur de grosses quantités.
 import { versUnites } from "./prix.js";
 
-export type TypePiece = "DEVIS" | "COMMANDE";
-export type StatutPiece = "BROUILLON" | "ENVOYE" | "ACCEPTE" | "REFUSE" | "EN_COURS" | "PREPAREE" | "LIVREE" | "ANNULEE";
+export type TypePiece = "DEVIS" | "COMMANDE" | "FACTURE" | "AVOIR";
+export type StatutPiece = "BROUILLON" | "ENVOYE" | "ACCEPTE" | "REFUSE" | "EN_COURS" | "PREPAREE" | "LIVREE" | "ANNULEE" | "VALIDEE";
 
-const PREFIXES: Record<TypePiece, string> = { DEVIS: "DEV", COMMANDE: "CMD" };
+const PREFIXES: Record<TypePiece, string> = { DEVIS: "DEV", COMMANDE: "CMD", FACTURE: "FAC", AVOIR: "AV" };
 
 /** Numéro de pièce : DEV-2026-00001, CMD-2026-00042… (compteur annuel par type). */
 export function numeroPiece(type: TypePiece, annee: number, valeur: number): string {
@@ -22,9 +22,18 @@ export const TRANSITIONS: Record<StatutPiece, StatutPiece[]> = {
   PREPAREE: ["LIVREE"],
   LIVREE: [],
   ANNULEE: [],
+  VALIDEE: [],
 };
 
-export function transitionPermise(de: StatutPiece, vers: StatutPiece): boolean {
+/** Factures et avoirs : un brouillon se valide (route dédiée) ou s'abandonne ; une pièce validée ne change plus. */
+const TRANSITIONS_FACTURATION: Partial<Record<StatutPiece, StatutPiece[]>> = { BROUILLON: ["ANNULEE"] };
+
+export function estFacturation(type: TypePiece): boolean {
+  return type === "FACTURE" || type === "AVOIR";
+}
+
+export function transitionPermise(de: StatutPiece, vers: StatutPiece, type: TypePiece = "DEVIS"): boolean {
+  if (estFacturation(type)) return (TRANSITIONS_FACTURATION[de] ?? []).includes(vers);
   return TRANSITIONS[de].includes(vers);
 }
 

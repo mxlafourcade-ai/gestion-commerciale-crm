@@ -15,7 +15,7 @@ let service = "";
 let clientId = "";
 
 beforeAll(async () => {
-  await prisma.$executeRawUnsafe(`TRUNCATE "LignePreparationSerie","LignePreparation","OrdrePreparation","MouvementStock","NumeroSerie","LignePiece","PieceVente","Compteur","ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE "Affectation","Reglement","LignePreparationSerie","LignePreparation","OrdrePreparation","MouvementStock","NumeroSerie","LignePiece","PieceVente","Compteur","ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);
   await prisma.depot.deleteMany({ where: { code: { not: "PRINCIPAL" } } });
   await app.ready();
   depotId = (await get("/api/depots")).json().find((d: { code: string }) => d.code === "PRINCIPAL").id;

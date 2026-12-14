@@ -52,6 +52,7 @@ model Tiers {
   contacts            Contact[]
   articlesFournis     ArticleFournisseur[]
   pieces              PieceVente[]
+  reglements          Reglement[]
 
   @@unique([societeId, code])
   @@unique([societeId, siren])
@@ -161,6 +162,8 @@ model ArticleFournisseur {
 enum TypePiece {
   DEVIS
   COMMANDE
+  FACTURE
+  AVOIR
 }
 
 enum StatutPiece {
@@ -172,6 +175,7 @@ enum StatutPiece {
   PREPAREE
   LIVREE
   ANNULEE
+  VALIDEE     // facture ou avoir validé : numéro définitif, plus aucune modification possible
 }
 
 enum TypeLigne {
@@ -205,6 +209,14 @@ model PieceVente {
   referenceClient String?     // n° de commande ou référence donnée par le client
   conditionsPaiement String?
   notes           String?     // texte imprimé en bas de pièce
+  // Factures et avoirs
+  dateEcheance       DateTime?
+  dateValidation     DateTime?
+  categorieOperation String?  // BIENS, SERVICES ou MIXTE (mention obligatoire de la facture électronique)
+  adresseLivraison   String?
+  empreinte          String?  // SHA-256 du contenu validé, chaîné à la facture précédente (inaltérabilité)
+  empreintePrecedente String?
+  affectations    Affectation[]
   totalHT         Decimal     @default(0) @db.Decimal(14, 2)
   totalTVA        Decimal     @default(0) @db.Decimal(14, 2)
   totalTTC        Decimal     @default(0) @db.Decimal(14, 2)
@@ -349,4 +361,44 @@ model LignePreparationSerie {
   numeroSerie   NumeroSerie      @relation(fields: [numeroSerieId], references: [id])
 
   @@id([ligneId, numeroSerieId])
+}
+
+// ---------- Règlements : encaissements, remboursements, compensations ----------
+
+enum SensReglement {
+  ENCAISSEMENT   // le client nous paie (affecté à des factures)
+  REMBOURSEMENT  // nous remboursons le client (affecté à des avoirs)
+  COMPENSATION   // un avoir est imputé sur une facture, sans mouvement d'argent
+}
+
+enum ModeReglement {
+  VIREMENT
+  CHEQUE
+  CARTE
+  ESPECES
+  PRELEVEMENT
+  COMPENSATION
+}
+
+model Reglement {
+  id          String        @id @default(uuid())
+  date        DateTime
+  sens        SensReglement
+  mode        ModeReglement
+  montant     Decimal       @db.Decimal(14, 2)
+  clientId    String
+  client      Tiers         @relation(fields: [clientId], references: [id])
+  reference   String?       // n° de chèque, libellé du virement…
+  commentaire String?
+  createdAt   DateTime      @default(now())
+  affectations Affectation[]
+}
+
+model Affectation {
+  id          String     @id @default(uuid())
+  reglementId String
+  reglement   Reglement  @relation(fields: [reglementId], references: [id], onDelete: Cascade)
+  pieceId     String
+  piece       PieceVente @relation(fields: [pieceId], references: [id])
+  montant     Decimal    @db.Decimal(14, 2)
 }

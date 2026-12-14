@@ -2,7 +2,10 @@ import type { FastifyInstance } from "fastify";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { journaliser } from "../auditStore.js";
-import { calculerTotaux, numeroPiece, pieceModifiable, transitionPermise, type StatutPiece, type TypePiece } from "../domain/pieces.js";
+import { randomUUID } from "node:crypto";
+import { calculerTotaux, estFacturation, numeroPiece, pieceModifiable, transitionPermise, type StatutPiece, type TypePiece } from "../domain/pieces.js";
+import { etatPaiement, solde } from "../domain/facturation.js";
+import { routesFacturation } from "./facturation.js";
 
 const montant = z.number().min(0).max(100_000_000);
 
@@ -30,8 +33,8 @@ const champsEntete = z.object({
   notes: z.string().max(4000).nullish(),
 });
 
-const corpsCreation = champsEntete.extend({ type: z.enum(["DEVIS", "COMMANDE"]), lignes: z.array(schemaLigne).max(500).default([]) });
-const corpsModification = champsEntete.partial().extend({ lignes: z.array(schemaLigne).max(500).optional() });
+export const corpsCreation = champsEntete.extend({ type: z.enum(["DEVIS", "COMMANDE", "FACTURE", "AVOIR"]), adresseLivraison: z.string().max(400).nullish(), lignes: z.array(schemaLigne).max(500).default([]) });
+const corpsModification = champsEntete.partial().extend({ adresseLivraison: z.string().max(400).nullish(), lignes: z.array(schemaLigne).max(500).optional() });
 
 type LigneSaisie = z.infer<typeof schemaLigne>;
 const DECIMAUX_LIGNE = ["quantite", "prixUnitaireHT", "remisePct", "tauxTva", "ecoParticipationHT", "prixAchatHT", "montantHT"] as const;
@@ -41,7 +44,7 @@ function erreur(statusCode: number, message: string) {
 }
 
 /** Pièce renvoyée avec des nombres, la ventilation de TVA et la marge (lignes avec prix d'achat). */
-function presenter(p: Prisma.PieceVenteGetPayload<{ include: { lignes: true } }> & Record<string, unknown>) {
+export function presenter(p: Prisma.PieceVenteGetPayload<{ include: { lignes: true } }> & Record<string, unknown>) {
   const lignes = [...p.lignes]
     .sort((a, b) => a.ordre - b.ordre)
     .map((l) => {
@@ -66,6 +69,12 @@ function presenter(p: Prisma.PieceVenteGetPayload<{ include: { lignes: true } }>
     lignes,
     ventilationTva: totaux.ventilationTva,
     totalEco: totaux.totalEco,
+    ...(Array.isArray(p.affectations)
+      ? (() => {
+          const montants = (p.affectations as { montant: unknown }[]).map((a) => Number(a.montant));
+          return { affectations: (p.affectations as Record<string, unknown>[]).map((a) => ({ ...a, montant: Number(a.montant) })), solde: solde(Number(p.totalTTC), montants), etatPaiement: etatPaiement(Number(p.totalTTC), montants) };
+        })()
+      : {}),
     marge: { montant: marge, tauxMarque: baseMarge ? Math.round((marge / baseMarge) * 10000) / 100 : null, lignesSansPrixAchat: lignes.filter((l) => l.type === "ARTICLE" && l.prixAchatHT == null).length },
   };
 }
@@ -101,11 +110,11 @@ async function preparerLignes(tx: Prisma.TransactionClient, lignes: LigneSaisie[
 
 export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
   const utilisateur = "systeme"; // remplacé par l'utilisateur connecté quand l'authentification sera en place
-  const inclure = { lignes: true, client: { select: { id: true, code: true, raisonSociale: true, emailFacturation: true } }, origine: { select: { id: true, numero: true, type: true } }, suites: { select: { id: true, numero: true, type: true, statut: true } } } as const;
+  const inclure = { lignes: true, client: { select: { id: true, code: true, raisonSociale: true, emailFacturation: true } }, origine: { select: { id: true, numero: true, type: true } }, suites: { select: { id: true, numero: true, type: true, statut: true } }, affectations: { include: { reglement: { select: { id: true, date: true, sens: true, mode: true, reference: true } } } } } as const;
 
   app.get("/api/pieces", async (req) => {
-    const { type, statut, q, clientId } = z
-      .object({ type: z.enum(["DEVIS", "COMMANDE"]).optional(), statut: z.string().optional(), q: z.string().optional(), clientId: z.string().uuid().optional() })
+    const { type, statut, q, clientId, impayees } = z
+      .object({ type: z.enum(["DEVIS", "COMMANDE", "FACTURE", "AVOIR"]).optional(), statut: z.string().optional(), q: z.string().optional(), clientId: z.string().uuid().optional(), impayees: z.enum(["oui"]).optional() })
       .parse(req.query);
     const pieces = await prisma.pieceVente.findMany({
       where: {
@@ -116,9 +125,14 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
       },
       orderBy: { numero: "desc" },
       take: 300,
-      select: { id: true, type: true, numero: true, statut: true, date: true, dateValidite: true, clientId: true, clientNom: true, objet: true, totalHT: true, totalTTC: true },
+      select: { id: true, type: true, numero: true, statut: true, date: true, dateValidite: true, dateEcheance: true, clientId: true, clientNom: true, objet: true, totalHT: true, totalTTC: true, affectations: { select: { montant: true } } },
     });
-    return pieces.map((p) => ({ ...p, totalHT: Number(p.totalHT), totalTTC: Number(p.totalTTC) }));
+    const liste = pieces.map(({ affectations, ...p }) => {
+      const montants = affectations.map((a) => Number(a.montant));
+      const facturation = estFacturation(p.type) && p.statut === "VALIDEE";
+      return { ...p, totalHT: Number(p.totalHT), totalTTC: Number(p.totalTTC), ...(facturation ? { solde: solde(Number(p.totalTTC), montants), etatPaiement: etatPaiement(Number(p.totalTTC), montants) } : {}) };
+    });
+    return impayees ? liste.filter((p) => p.solde !== undefined && p.solde > 0) : liste;
   });
 
   app.get("/api/pieces/:id", async (req, reply) => {
@@ -139,8 +153,10 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
     const p = await tx.pieceVente.create({
       data: {
         ...entete,
-        statut: extra.statut ?? (data.type === "DEVIS" ? "BROUILLON" : "EN_COURS"),
-        numero: await prochainNumero(tx, data.type, date),
+        statut: extra.statut ?? (data.type === "COMMANDE" ? "EN_COURS" : "BROUILLON"),
+        // Une facture ou un avoir reçoit son numéro définitif à la validation : en brouillon, numéro provisoire.
+        numero: estFacturation(data.type) ? `PROV-${randomUUID().slice(0, 8).toUpperCase()}` : await prochainNumero(tx, data.type, date),
+        adresseLivraison: data.adresseLivraison ?? (estFacturation(data.type) ? [client.adresse, [client.codePostal, client.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null : null),
         date,
         dateValidite: data.type === "DEVIS" ? (data.dateValidite ?? new Date(date.getTime() + 30 * 86400_000)) : null,
         conditionsPaiement: data.conditionsPaiement ?? client.conditionsPaiement,
@@ -203,7 +219,7 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
     const p = await prisma.$transaction(async (tx) => {
       const avant = await tx.pieceVente.findUnique({ where: { id } });
       if (!avant) throw erreur(404, "Pièce introuvable.");
-      if (!transitionPermise(avant.statut, statut)) throw erreur(409, `Passage de « ${avant.statut.toLowerCase()} » à « ${statut.toLowerCase()} » impossible pour ${avant.numero}.`);
+      if (!transitionPermise(avant.statut, statut, avant.type)) throw erreur(409, `Passage de « ${avant.statut.toLowerCase()} » à « ${statut.toLowerCase()} » impossible pour ${avant.numero}.`);
       if (statut === "ANNULEE" && (await tx.ordrePreparation.count({ where: { commandeId: id, statut: { not: "ANNULEE" } } })))
         throw erreur(409, `La commande ${avant.numero} a déjà un ordre de préparation : annulez-le d'abord (ou faites un retour client si le matériel est sorti).`);
       if (statut === "PREPAREE") {
@@ -259,4 +275,6 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
     });
     return reply.code(201).send(presenter(commande));
   });
+
+  routesFacturation(app, prisma, { creer, inclure, utilisateur });
 }
