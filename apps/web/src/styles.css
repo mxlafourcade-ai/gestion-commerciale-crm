@@ -163,3 +163,127 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
   .actions .bouton { flex: 1 1 auto; }
   .table th, .table td { padding: 0.55rem; }
 }
+
+/* Devis et commandes */
+.contenu:has(.editeur-piece) { max-width: 1400px; }
+.filtres-pieces { grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); }
+.badge.statut { margin-left: 0; white-space: nowrap; }
+h1 .badge.statut { margin-left: 0.25rem; }
+.statut-brouillon, .statut-annulee { background: #eceff2; color: var(--discret); }
+.statut-envoye, .statut-en_cours { background: #e3ecf7; color: var(--accent-fonce); }
+.statut-accepte, .statut-livree { background: var(--vert-fond); color: var(--vert); }
+.statut-preparee { background: #e6f4f4; color: #16625f; }
+.statut-refuse { background: var(--rouge-fond); color: var(--rouge); }
+.statut-expire { background: var(--orange-fond); color: var(--orange); }
+.bouton.petit { min-height: 2.1rem; padding: 0.3rem 0.7rem; font-size: 0.92rem; }
+.bouton.danger { color: var(--rouge); }
+.bouton.danger:hover { border-color: var(--rouge); }
+.bouton.icone { min-height: 2rem; width: 2rem; padding: 0; font-size: 0.95rem; }
+.visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.texte-multiligne { white-space: pre-line; }
+.liens-pieces { margin: -0.5rem 0 1rem; }
+.transformation { border-color: var(--accent); }
+.transformation .champ { max-width: 28rem; }
+
+.combo { position: relative; flex: 1 1 auto; }
+.combo-liste {
+  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 2px); margin: 0; padding: 0.25rem 0; list-style: none;
+  background: var(--surface); border: 1px solid var(--bord); border-radius: var(--rayon); box-shadow: 0 6px 18px rgba(31, 41, 51, 0.15);
+  max-height: 22rem; overflow-y: auto;
+}
+.combo-liste li { padding: 0.45rem 0.75rem; cursor: pointer; }
+.combo-liste li.actif { background: #e3ecf7; }
+.client-choisi { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; min-height: 2.5rem; }
+
+.catalogue { margin-bottom: 0.75rem; }
+.catalogue-saisie { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.catalogue-saisie > .libelle-champ { white-space: nowrap; }
+.catalogue-saisie .combo { min-width: 18rem; }
+.catalogue-saisie input[type="search"] { border: 2px solid var(--accent); }
+.catalogue .aide { display: block; margin-top: 0.25rem; }
+.resultats-catalogue li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: baseline; }
+.resultat-designation small { display: block; }
+.catalogue-vide { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; padding: 0.5rem 0.75rem; background: var(--orange-fond); border: 1px solid #f3d9a4; border-radius: var(--rayon); }
+
+.table.lignes th, .table.lignes td { padding: 0.35rem 0.4rem; vertical-align: top; }
+.table.lignes input, .table.lignes select, .table.lignes textarea { min-height: 2.1rem; padding: 0.3rem 0.4rem; }
+.table.lignes td.nombre input { text-align: right; }
+.table.lignes .col-code { width: 8.5rem; }
+.table.lignes .col-qte { width: 5rem; }
+.table.lignes .col-unite { width: 4.5rem; }
+.table.lignes .col-prix { width: 7.5rem; }
+.table.lignes .col-remise { width: 5rem; }
+.table.lignes .col-tva { width: 6rem; }
+.table.lignes .col-eco { width: 6rem; }
+.table.lignes .col-montant { width: 7.5rem; padding-top: 0.75rem; font-weight: 600; }
+.table.lignes .col-outils { width: 7rem; }
+.table.lignes td.col-code.discret { padding-top: 0.75rem; font-size: 0.85rem; }
+.outils-ligne { display: flex; gap: 0.2rem; }
+.table.lignes .ligne-texte td { background: #fafbfc; }
+.table.lignes .ligne-texte textarea { font-style: italic; }
+.lignes-vides { margin: 0; }
+.lignes-piece > .actions { margin-top: 0.6rem; }
+.formulaire fieldset:disabled { opacity: 1; }
+
+.bas-piece { display: flex; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; margin-top: 1rem; }
+.bas-gauche { flex: 1 1 22rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.marge-interne { display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; padding: 0.55rem 0.75rem; border: 1px dashed var(--bord); border-radius: var(--rayon); background: #fafbfc; }
+.marge-interne .badge { margin-left: 0; }
+.totaux { border-collapse: collapse; min-width: 19rem; font-variant-numeric: tabular-nums; align-self: flex-start; }
+.totaux th { text-align: left; font-weight: normal; padding: 0.25rem 1rem 0.25rem 0; }
+.totaux td { text-align: right; padding: 0.25rem 0; white-space: nowrap; }
+.totaux tr.detail th, .totaux tr.detail td { font-size: 0.88rem; color: var(--discret); padding-top: 0; }
+.totaux tr.total th, .totaux tr.total td { font-weight: 700; font-size: 1.1rem; border-top: 2px solid var(--texte); padding-top: 0.4rem; }
+.barre-enregistrer { align-items: center; }
+
+dl.lecture { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.6rem 1rem; margin: 0; }
+dl.lecture dt { font-size: 0.85rem; color: var(--discret); }
+dl.lecture dd { margin: 0; }
+
+/* Impression A4 */
+.impression { max-width: 210mm; margin: 0 auto; }
+.barre-impression { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.feuille {
+  background: #fff; color: #111; padding: 14mm 14mm 12mm; min-height: 297mm; box-shadow: 0 2px 12px rgba(31, 41, 51, 0.12);
+  font-size: 10pt; line-height: 1.35; display: flex; flex-direction: column;
+}
+.feuille-entete { display: flex; justify-content: space-between; gap: 2rem; margin-bottom: 8mm; }
+.emetteur { display: flex; flex-direction: column; min-height: 22mm; }
+.emetteur-nom { font-size: 13pt; }
+.titre-piece { text-align: right; }
+.titre-piece h1 { display: block; font-size: 20pt; margin: 0 0 2mm; letter-spacing: 0.02em; text-transform: uppercase; }
+.titre-piece dl { margin: 0; display: grid; gap: 0.5mm; }
+.titre-piece dl div { display: flex; justify-content: flex-end; gap: 0.6rem; }
+.titre-piece dt { color: #555; }
+.titre-piece dd { margin: 0; font-weight: 600; }
+.destinataire { margin-left: auto; width: 85mm; display: flex; flex-direction: column; padding: 4mm 5mm; border: 1px solid #bbb; border-radius: 2mm; margin-bottom: 7mm; }
+.destinataire strong { font-size: 11pt; }
+.petit { font-size: 8.5pt; }
+.objet { margin: 0 0 4mm; }
+.lignes-impression { width: 100%; border-collapse: collapse; }
+.lignes-impression th { text-align: left; font-size: 8.5pt; text-transform: uppercase; color: #444; border-bottom: 1.5px solid #111; padding: 1.5mm 1.5mm; }
+.lignes-impression td { padding: 1.8mm 1.5mm; border-bottom: 1px solid #ddd; vertical-align: top; }
+.lignes-impression .nombre { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lignes-impression .mono { font-size: 8.5pt; }
+.lignes-impression .ligne-texte td { font-style: italic; color: #333; }
+.lignes-impression tr { break-inside: avoid; }
+.lignes-impression small.eco { display: block; color: #555; font-size: 8pt; }
+.pied-feuille { display: flex; justify-content: space-between; gap: 8mm; margin-top: 6mm; break-inside: avoid; }
+.mentions { flex: 1; }
+.mentions p { margin: 0 0 2mm; }
+.feuille .totaux { min-width: 70mm; }
+.feuille .totaux tr.total th, .feuille .totaux tr.total td { font-size: 11pt; border-top-color: #111; }
+.feuille .discret { color: #555; }
+.accord { margin-top: 8mm; margin-left: auto; width: 85mm; min-height: 32mm; border: 1px solid #bbb; border-radius: 2mm; padding: 3mm 4mm; break-inside: avoid; }
+.accord p { margin: 0 0 1mm; }
+
+@page { size: A4; margin: 10mm; }
+@media print {
+  :root { background: #fff; }
+  .entete, .ecran-seulement { display: none !important; }
+  .contenu { max-width: none; padding: 0; margin: 0; }
+  .impression { max-width: none; }
+  .feuille { box-shadow: none; padding: 0; min-height: 0; }
+  .lignes-impression thead { display: table-header-group; }
+  a { color: inherit; text-decoration: none; }
+}

@@ -1,4 +1,4 @@
-import type { Article, ArticleSaisi, ClientSaisi, Famille, FournisseurResume, LienFournisseur, LienFournisseurSaisi, PropositionArticle, ResultatImport, Tiers } from "./types";
+import type { Article, ArticleSaisi, ClientSaisi, Famille, FournisseurResume, LienFournisseur, LienFournisseurSaisi, Piece, PieceResume, PieceSaisie, PropositionArticle, ResultatImport, StatutPiece, Tiers, TypePiece } from "./types";
 
 /** Erreur renvoyée par l'API, avec le message destiné à l'utilisateur. */
 export class ErreurApi extends Error {
@@ -47,6 +47,15 @@ const LIBELLES: Record<string, string> = {
   referenceFournisseur: "Référence fournisseur",
   delaiJours: "Délai (jours)",
   texte: "Texte",
+  clientId: "Client",
+  objet: "Objet",
+  referenceClient: "Référence client",
+  dateValidite: "Date de validité",
+  lignes: "Lignes",
+  quantite: "Quantité",
+  prixUnitaireHT: "Prix unitaire HT",
+  remisePct: "Remise",
+  statut: "Statut",
 };
 
 interface IssueZod {
@@ -58,7 +67,12 @@ interface IssueZod {
 }
 
 function decrireIssue(i: IssueZod): string {
-  const champ = i.path?.length ? (LIBELLES[String(i.path[0])] ?? String(i.path[0])) : "Requête";
+  let champ = i.path?.length ? (LIBELLES[String(i.path[0])] ?? String(i.path[0])) : "Requête";
+  // Erreur dans une ligne de pièce : « Ligne 3 — Quantité ».
+  if (i.path?.[0] === "lignes" && typeof i.path[1] === "number") {
+    const sous = i.path[2] == null ? null : (LIBELLES[String(i.path[2])] ?? String(i.path[2]));
+    champ = `Ligne ${i.path[1] + 1}${sous ? ` — ${sous}` : ""}`;
+  }
   let detail = "valeur invalide";
   if (i.format === "email") detail = "adresse e-mail invalide";
   else if (i.code === "too_small") detail = i.origin === "number" ? "valeur trop petite" : "obligatoire";
@@ -137,6 +151,28 @@ export const api = {
 
   proposerArticle: (texte: string, signal?: AbortSignal) =>
     requete<PropositionArticle>("/api/articles/proposition", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ texte }), signal }),
+
+  listerPieces: (filtres: { type: TypePiece; statut?: string; q?: string; clientId?: string }, signal?: AbortSignal) => {
+    const p = new URLSearchParams({ type: filtres.type });
+    if (filtres.statut) p.set("statut", filtres.statut);
+    if (filtres.q) p.set("q", filtres.q);
+    if (filtres.clientId) p.set("clientId", filtres.clientId);
+    return requete<PieceResume[]>(`/api/pieces?${p.toString()}`, { signal });
+  },
+
+  lirePiece: (id: string, signal?: AbortSignal) => requete<Piece>(`/api/pieces/${encodeURIComponent(id)}`, { signal }),
+
+  creerPiece: (data: PieceSaisie & { type: TypePiece }) =>
+    requete<Piece>("/api/pieces", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  modifierPiece: (id: string, data: Partial<PieceSaisie>) =>
+    requete<Piece>(`/api/pieces/${encodeURIComponent(id)}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  changerStatutPiece: (id: string, statut: StatutPiece) =>
+    requete<Piece>(`/api/pieces/${encodeURIComponent(id)}/statut`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ statut }) }),
+
+  transformerDevis: (id: string, referenceClient: string | null) =>
+    requete<Piece>(`/api/pieces/${encodeURIComponent(id)}/transformer`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ referenceClient }) }),
 };
 
 export function messageErreur(e: unknown): string {

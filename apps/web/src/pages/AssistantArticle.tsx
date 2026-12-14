@@ -17,7 +17,8 @@ type Erreur = { message: string; statut: number };
 
 export function AssistantArticle() {
   const navigate = useNavigate();
-  const [texte, setTexte] = useState("");
+  // Texte pré-rempli depuis la saisie d'un devis (« Créer cet article avec l'IA »).
+  const [texte, setTexte] = useState(() => new URLSearchParams(window.location.search).get("texte") ?? "");
   const [familles, setFamilles] = useState<Famille[]>([]);
   const [proposition, setProposition] = useState<PropositionArticle | null>(null);
   const [numero, setNumero] = useState(0); // remet le formulaire à neuf à chaque proposition

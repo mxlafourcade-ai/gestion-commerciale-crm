@@ -214,3 +214,86 @@ export interface LienFournisseurSaisi {
   delaiJours: number | null;
   principal: boolean;
 }
+
+// --- Pièces de vente (devis, commandes) ---
+
+export type TypePiece = "DEVIS" | "COMMANDE";
+export type StatutPiece = "BROUILLON" | "ENVOYE" | "ACCEPTE" | "REFUSE" | "EN_COURS" | "PREPAREE" | "LIVREE" | "ANNULEE";
+
+/** Ligne envoyée à l'API (POST / PUT /api/pieces). */
+export interface LignePieceSaisie {
+  type: "ARTICLE" | "TEXTE";
+  articleId?: string | null;
+  code?: string | null;
+  designation: string;
+  quantite: number;
+  unite?: string | null;
+  prixUnitaireHT: number;
+  remisePct: number;
+  tauxTva: number;
+  ecoParticipationHT: number;
+  prixAchatHT?: number | null;
+}
+
+export interface LignePiece extends LignePieceSaisie {
+  id: string;
+  ordre: number;
+  montantHT: number;
+}
+
+export interface PieceResume {
+  id: string;
+  type: TypePiece;
+  numero: string;
+  statut: StatutPiece;
+  date: string;
+  dateValidite: string | null;
+  clientId: string;
+  clientNom: string;
+  objet: string | null;
+  totalHT: number;
+  totalTTC: number;
+}
+
+export interface Emetteur {
+  id: string;
+  raisonSociale: string;
+  siren: string | null;
+  tvaIntracom: string | null;
+  adresse: string | null;
+  codePostal: string | null;
+  ville: string | null;
+}
+
+export interface Piece extends PieceResume {
+  clientAdresse: string | null;
+  clientCodePostal: string | null;
+  clientVille: string | null;
+  clientSiren: string | null;
+  clientTva: string | null;
+  referenceClient: string | null;
+  conditionsPaiement: string | null;
+  notes: string | null;
+  totalTVA: number;
+  origineId: string | null;
+  lignes: LignePiece[];
+  client: { id: string; code: string; raisonSociale: string; emailFacturation: string | null };
+  origine: { id: string; numero: string; type: TypePiece } | null;
+  suites: { id: string; numero: string; type: TypePiece; statut: StatutPiece }[];
+  ventilationTva: { taux: number; baseHT: number; montantTva: number }[];
+  totalEco: number;
+  marge: { montant: number; tauxMarque: number | null; lignesSansPrixAchat: number };
+  emetteur?: Emetteur | null;
+}
+
+/** En-tête accepté par POST /api/pieces (et partiellement par PUT). */
+export interface PieceSaisie {
+  type?: TypePiece;
+  clientId: string;
+  objet: string | null;
+  referenceClient: string | null;
+  dateValidite?: string | null;
+  conditionsPaiement: string | null;
+  notes: string | null;
+  lignes: LignePieceSaisie[];
+}
