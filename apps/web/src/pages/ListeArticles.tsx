@@ -4,8 +4,10 @@ import { api, messageErreur } from "../api";
 import type { Article, Famille } from "../types";
 import { euros, pourcentage } from "../utils/prix";
 import { useDebounce } from "../utils/useDebounce";
+import { usePeut } from "../composants/Session";
 
 export function ListeArticles() {
+  const peutModifier = usePeut("catalogue");
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [saisie, setSaisie] = useState(params.get("q") ?? "");
@@ -65,14 +67,16 @@ export function ListeArticles() {
     <section>
       <div className="titre-page">
         <h1>Articles</h1>
-        <div className="actions">
-          <Link to="/articles/nouveau" className="bouton principal">
-            Nouvel article
-          </Link>
-          <Link to="/articles/assistant" className="bouton">
-            Créer avec l'IA
-          </Link>
-        </div>
+        {peutModifier && (
+          <div className="actions">
+            <Link to="/articles/nouveau" className="bouton principal">
+              Nouvel article
+            </Link>
+            <Link to="/articles/assistant" className="bouton">
+              Créer avec l'IA
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className="filtres">

@@ -24,6 +24,7 @@ export interface Tiers {
   emailFacturation: string | null;
   conditionsPaiement: string | null;
   grilleTarifaire: string | null;
+  compteComptable: string | null;
   source: string | null;
   createdAt: string;
   updatedAt: string;
@@ -46,6 +47,7 @@ export interface ClientSaisi {
   emailFacturation: string | null;
   conditionsPaiement: string | null;
   grilleTarifaire: string | null;
+  compteComptable: string | null;
 }
 
 export interface Anomalie {
@@ -94,6 +96,7 @@ export interface Famille {
   code: string;
   libelle: string;
   actif: boolean;
+  compteVente?: string | null;
   _count?: { articles: number };
 }
 
@@ -504,4 +507,103 @@ export interface Preparation {
   };
   depot: Depot;
   lignes: LignePreparation[];
+}
+
+// ---------- Utilisateurs et connexion ----------
+
+export type RoleUtilisateur = "ADMINISTRATEUR" | "COMMERCIAL" | "LOGISTIQUE" | "COMPTABLE" | "LECTURE";
+
+export interface Utilisateur {
+  id: string;
+  identifiant: string;
+  nom: string;
+  email: string | null;
+  role: RoleUtilisateur;
+  droits: string[];
+  doitChangerMotDePasse: boolean;
+  actif: boolean;
+  echecsConnexion: number;
+  verrouilleJusqua: string | null;
+  verrouille: boolean;
+  derniereConnexion: string | null;
+  createdAt: string;
+  updatedAt: string;
+  sessionsOuvertes?: number;
+}
+
+export interface EtatAuth {
+  initialise: boolean;
+  utilisateur: Utilisateur | null;
+  droits: Record<string, string>;
+  roles: Record<string, { libelle: string; droits: string[] }>;
+}
+
+export interface UtilisateurSaisi {
+  identifiant: string;
+  nom: string;
+  email: string | null;
+  role: RoleUtilisateur;
+  droits: string[];
+  motDePasse: string;
+}
+
+export interface UtilisateurModifie {
+  nom?: string;
+  email?: string | null;
+  role?: RoleUtilisateur;
+  droits?: string[];
+  actif?: boolean;
+  debloquer?: true;
+}
+
+// ---------- Comptabilité ----------
+
+export type TypeCompteVente = "STOCKE" | "SERVICE" | "GARANTIE" | "LICENCE" | "ABONNEMENT" | "FORFAIT" | "LIBRE";
+export type ModeTresorerie = "VIREMENT" | "CHEQUE" | "CARTE" | "ESPECES" | "PRELEVEMENT";
+
+export interface ParametresComptables {
+  journalVentes: string;
+  libelleJournalVentes: string;
+  compteCollectifClients: string;
+  comptesVente: Record<TypeCompteVente, string>;
+  compteEcoParticipation: string;
+  comptesTva: Record<string, string>;
+  tresorerie: Record<ModeTresorerie, { journal: string; libelleJournal: string; compte: string }>;
+}
+
+export interface EcritureComptable {
+  journal: string;
+  libelleJournal: string;
+  numero: string;
+  date: string;
+  compte: string;
+  libelleCompte: string;
+  compteTiers: string | null;
+  libelleTiers: string | null;
+  piece: string;
+  datePiece: string;
+  libelle: string;
+  echeance: string | null;
+  debit: number;
+  credit: number;
+}
+
+export interface ApercuComptable {
+  nbPieces: number;
+  nbReglements: number;
+  totalDebit: number;
+  anomalies: string[];
+  ecritures: EcritureComptable[];
+}
+
+export interface LotExport {
+  id: string;
+  numero: string;
+  du: string;
+  au: string;
+  utilisateur: string;
+  nbEcritures: number;
+  totalDebit: number;
+  createdAt: string;
+  _count?: { elements: number };
 }

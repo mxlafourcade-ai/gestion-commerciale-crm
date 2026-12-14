@@ -23,6 +23,7 @@ import {
   type SelectionLigneAvoir,
 } from "../utils/facturation";
 import { dateCourte } from "../pages/ListePieces";
+import { usePeut } from "./Session";
 
 type Formulaire = "reglement" | "avoir" | "imputer" | null;
 const fmtQuantite = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
@@ -32,6 +33,7 @@ const fmtQuantite = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 })
  * et actions « Enregistrer un règlement », « Faire un avoir », « Imputer sur une facture », « Rembourser ».
  */
 export function PaiementsPiece({ piece, onMaj }: { piece: Piece; onMaj: (p: Piece) => void }) {
+  const peutFacturer = usePeut("facturation");
   const [ouvert, setOuvert] = useState<Formulaire>(null);
   const [succes, setSucces] = useState<string | null>(null);
   const facture = piece.type === "FACTURE";
@@ -52,28 +54,30 @@ export function PaiementsPiece({ piece, onMaj }: { piece: Piece; onMaj: (p: Piec
         <h2>
           {facture ? "Paiements" : "Remboursement / imputation"} <BadgeFacturation piece={piece} />
         </h2>
-        <div className="actions">
-          {solde > 0 && facture && (
-            <button type="button" className="bouton principal" onClick={() => setOuvert(ouvert === "reglement" ? null : "reglement")}>
-              Enregistrer un règlement
-            </button>
-          )}
-          {facture && (
-            <button type="button" className="bouton" onClick={() => setOuvert(ouvert === "avoir" ? null : "avoir")}>
-              Faire un avoir
-            </button>
-          )}
-          {!facture && solde > 0 && (
-            <>
-              <button type="button" className="bouton principal" onClick={() => setOuvert(ouvert === "imputer" ? null : "imputer")}>
-                Imputer sur une facture
+        {peutFacturer && (
+          <div className="actions">
+            {solde > 0 && facture && (
+              <button type="button" className="bouton principal" onClick={() => setOuvert(ouvert === "reglement" ? null : "reglement")}>
+                Enregistrer un règlement
               </button>
-              <button type="button" className="bouton" onClick={() => setOuvert(ouvert === "reglement" ? null : "reglement")}>
-                Rembourser
+            )}
+            {facture && (
+              <button type="button" className="bouton" onClick={() => setOuvert(ouvert === "avoir" ? null : "avoir")}>
+                Faire un avoir
               </button>
-            </>
-          )}
-        </div>
+            )}
+            {!facture && solde > 0 && (
+              <>
+                <button type="button" className="bouton principal" onClick={() => setOuvert(ouvert === "imputer" ? null : "imputer")}>
+                  Imputer sur une facture
+                </button>
+                <button type="button" className="bouton" onClick={() => setOuvert(ouvert === "reglement" ? null : "reglement")}>
+                  Rembourser
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <dl className="lecture resume-paiement">

@@ -8,6 +8,7 @@ import { LIBELLES_STATUT } from "../utils/pieces";
 import { erreursPreparation, preparationPartielle, quantite, quantiteLigne, quantiteProposee, type LigneSaisieStock } from "../utils/stock";
 import { BadgePreparation } from "./ListePreparations";
 import { dateCourte } from "./ListePieces";
+import { usePeut } from "../composants/Session";
 
 interface Saisie {
   quantite: string;
@@ -26,6 +27,7 @@ export function PagePreparation() {
  * La validation sort le stock ; une préparation partielle laisse le reste à préparer sur la commande.
  */
 function DetailPreparation({ id }: { id: string }) {
+  const peutStock = usePeut("stock");
   const navigate = useNavigate();
   const location = useLocation();
   const [prep, setPrep] = useState<Preparation | null>(null);
@@ -169,9 +171,11 @@ function DetailPreparation({ id }: { id: string }) {
               <Link to={`/preparations/${prep.id}/bon-de-preparation`} className="bouton">
                 Bon de préparation
               </Link>
-              <button type="button" className="bouton danger" disabled={envoi} onClick={() => void annuler()}>
-                Annuler l'ordre
-              </button>
+              {peutStock && (
+                <button type="button" className="bouton danger" disabled={envoi} onClick={() => void annuler()}>
+                  Annuler l'ordre
+                </button>
+              )}
             </>
           )}
           {prep.statut === "VALIDEE" && (
@@ -179,7 +183,7 @@ function DetailPreparation({ id }: { id: string }) {
               Bon de livraison
             </Link>
           )}
-          {resteSurCommande && (
+          {resteSurCommande && peutStock && (
             <button type="button" className="bouton" disabled={envoi} onClick={() => void preparerReste()}>
               Préparer le reste
             </button>
@@ -329,7 +333,7 @@ function DetailPreparation({ id }: { id: string }) {
 
       <AlerteErreur erreur={erreur} />
 
-      {aPreparer && !recap && (
+      {aPreparer && !recap && peutStock && (
         <div className="actions pied">
           <button type="button" className="bouton principal" disabled={envoi} onClick={demanderValidation}>
             Valider la préparation

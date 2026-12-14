@@ -431,3 +431,90 @@ dl.lecture dd { margin: 0; }
   .champ.large-2 { grid-column: auto; }
   .filtres-factures { grid-template-columns: 1fr; }
 }
+
+/* Connexion et compte utilisateur */
+.ecran-attente { padding: 2rem; text-align: center; }
+.ecran-accueil { min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 8vh 1rem 2rem; }
+.carte-accueil { width: 100%; max-width: 27rem; background: var(--surface); border: 1px solid var(--bord); border-radius: var(--rayon); padding: 1.5rem 1.75rem; box-shadow: 0 4px 16px rgba(31, 41, 51, 0.06); }
+.carte-accueil h1 { font-size: 1.35rem; }
+.marque-accueil { margin: 0 0 0.25rem; font-weight: 600; color: var(--accent); font-size: 0.95rem; }
+.formulaire-accueil { display: flex; flex-direction: column; gap: 0.85rem; margin: 0.75rem 0 1rem; }
+.bouton.large { width: 100%; }
+.afficher-mdp { display: inline-flex; align-items: center; font-size: 0.85rem; color: var(--discret); font-weight: normal !important; margin-top: 0.15rem; cursor: pointer; }
+.regles-mdp { font-size: 0.85rem; color: var(--discret); }
+.regles-mdp ul { margin: 0.15rem 0 0.25rem; padding-left: 1.2rem; }
+.regles-mdp .aide { display: block; margin: 0; }
+.aide.ok { color: var(--vert); }
+button.lien { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.bouton.lien { border-color: transparent; background: none; color: var(--accent); text-decoration: underline; }
+.page-mot-de-passe .bloc { max-width: 30rem; }
+.acces-refuse { max-width: 40rem; }
+
+.entete-droite { display: flex; align-items: center; gap: 0.5rem; }
+.menu-utilisateur { position: relative; }
+.menu-utilisateur summary { list-style: none; display: flex; align-items: center; gap: 0.4rem; cursor: pointer; white-space: nowrap; font-size: 0.92rem; padding: 0.2rem 0.5rem 0.2rem 0.2rem; border-radius: 999px; border: 1px solid transparent; }
+.menu-utilisateur summary::-webkit-details-marker { display: none; }
+.menu-utilisateur summary::after { content: "▾"; color: var(--discret); font-size: 0.8rem; }
+.menu-utilisateur summary:hover, .menu-utilisateur[open] summary { border-color: var(--bord); }
+.pastille { display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: #e3ecf7; color: var(--accent-fonce); font-weight: 600; font-size: 0.85rem; }
+.menu-deroulant { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 14rem; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 0.9rem; background: var(--surface); border: 1px solid var(--bord); border-radius: var(--rayon); box-shadow: 0 6px 18px rgba(31, 41, 51, 0.15); }
+.menu-deroulant p { margin: 0 0 0.25rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--bord); }
+.menu-deroulant button.lien { text-align: left; }
+
+/* Utilisateurs */
+.bloc-edition { border-color: var(--accent); background: #f8fafd; margin-bottom: 1rem; }
+.formulaire.bloc-edition { padding: 1rem; border: 1px solid var(--accent); border-radius: var(--rayon); }
+.bloc-edition h2 { margin-bottom: 0.75rem; }
+.bloc-edition .titre-bloc h2 { margin: 0; }
+.bloc-edition .formulaire fieldset, .formulaire.bloc-edition fieldset { background: var(--surface); }
+.cases-droits ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 1.25rem; }
+.cases-droits label { display: flex; align-items: flex-start; gap: 0.1rem; cursor: pointer; }
+.cases-droits input[type="checkbox"] { margin-top: 0.3rem; }
+.cases-droits small { font-size: 0.85rem; }
+.saisie-mdp .ligne-champ input { flex: 1 1 auto; }
+.mdp-transmis { margin-top: 0.4rem !important; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.mdp-transmis code { font-size: 1.05rem; padding: 0.15rem 0.4rem; background: #fff; border: 1px solid #b9dfc6; }
+.table-utilisateurs tr.selection td { background: #f0f5fb; }
+.etats { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.etats .badge { margin-left: 0; }
+.etat-actif { background: var(--vert-fond); color: var(--vert); }
+.etat-desactive { background: #eceff2; color: var(--discret); }
+.etat-bloque { background: var(--rouge-fond); color: var(--rouge); }
+.etat-provisoire { background: var(--orange-fond); color: var(--orange); }
+fieldset.enveloppe { border: 0; padding: 0; margin: 0; min-width: 0; background: none; }
+.formulaire fieldset.enveloppe { border: 0; padding: 0; margin: 0; background: none; }
+.formulaire fieldset.enveloppe:disabled input, .formulaire fieldset.enveloppe:disabled select, .formulaire fieldset.enveloppe:disabled textarea { background: #f6f7f9; color: var(--texte); }
+
+/* Comptabilité */
+.contenu:has(.page-comptabilite) { max-width: 1250px; }
+.periode-export { display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap; }
+.periode-export .champ { width: 11rem; }
+.compteurs-export { margin-bottom: 0.75rem; }
+.compteurs-export .compteur { background: var(--surface); }
+.apercu-export .titre-bloc { margin-top: 0.5rem; }
+.table-ecritures td, .table-ecritures th { padding: 0.35rem 0.6rem; font-size: 0.92rem; }
+.table-ecritures tr.entete-piece th, .table-ecritures tr.entete-piece td { background: #f4f7fb; color: var(--texte); font-size: 0.92rem; border-top: 2px solid var(--bord); }
+.table-ecritures tr.entete-piece th { font-weight: 600; }
+.table-ecritures tfoot th, .table-ecritures tfoot td { padding: 0.6rem; border-top: 2px solid var(--texte); background: #fafbfc; }
+.table-ecritures .total-libelle { text-align: right; color: var(--texte); }
+.historique-exports { margin-top: 1.75rem; }
+.historique-exports .actions { flex-wrap: nowrap; }
+.aide-import { margin-top: 1.5rem; }
+.aide-import summary { cursor: pointer; }
+.aide-import ol { padding-left: 1.3rem; }
+.aide-import li { margin-bottom: 0.5rem; }
+.colonnes-sage { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; background: #f4f7fb; padding: 0.05rem 0.3rem; border-radius: 3px; }
+.page-parametrage-comptable .formulaire { max-width: 60rem; }
+.table-tresorerie td { padding: 0.35rem 0.5rem; }
+.table-tresorerie th[scope="row"] { font-weight: 500; color: var(--texte); font-size: 0.95rem; background: none; vertical-align: middle; }
+.comptes-familles { margin-top: 1.75rem; max-width: 60rem; }
+.table-familles td { vertical-align: middle; }
+.champ-compte { max-width: 12rem; min-height: 2.1rem; padding: 0.3rem 0.5rem; }
+@media (max-width: 640px) {
+  .cases-droits ul { grid-template-columns: 1fr; }
+}
+.menu-deroulant hr { border: 0; border-top: 1px solid var(--bord); margin: 0.1rem 0; width: 100%; }
+.marque { white-space: nowrap; }
+.entete nav { flex-wrap: wrap; row-gap: 0.25rem; }
+.etats .badge { white-space: nowrap; }
+.menu-deroulant { min-width: 16rem; }

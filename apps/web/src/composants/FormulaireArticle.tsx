@@ -5,6 +5,7 @@ import type { Article, Famille, OrigineFiche, TypeArticle } from "../types";
 import { champsModifies, controlerArticle, depuisArticle, LIBELLES_TYPE, TAUX_TVA, versApi, type ErreursArticle, type FormulaireArticle as Valeurs } from "../utils/articles";
 import { calculerPrix, coefficient, euros, lireNombre, pourcentage, prixDepuisCoefficient, versSaisie } from "../utils/prix";
 import { Champ } from "./Champ";
+import { usePeut } from "./Session";
 
 interface Props {
   /** Article modifié ; absent à la création. */
@@ -26,6 +27,7 @@ const nombreOuNull = (s: string, decimales: number) => {
 /** Formulaire de fiche article, partagé par la création manuelle, la modification et l'assistant IA. */
 export function FormulaireArticle({ id, initial, familles, origine = "MANUELLE", venteAFixer, libelleEnvoi, onEnregistre }: Props) {
   const creation = !id;
+  const peutModifier = usePeut("catalogue");
   const [reference, setReference] = useState(initial);
   const [form, setForm] = useState(initial);
   const [erreursChamps, setErreursChamps] = useState<ErreursArticle>({});
@@ -107,168 +109,171 @@ export function FormulaireArticle({ id, initial, familles, origine = "MANUELLE",
 
   return (
     <form onSubmit={enregistrer} className="formulaire" noValidate>
-      <fieldset>
-        <legend>Identification</legend>
-        <div className="grille">
-          <Champ
-            libelle="Code"
-            requis={!creation}
-            aide={aide("code", creation ? "Laissé vide, il est attribué selon la famille (ex. ECR-0001)." : null)}
-            aideErreur={!!erreursChamps.code}
-          >
-            {texte("code", { maxLength: 30, placeholder: creation ? "Automatique" : undefined })}
-          </Champ>
-          <Champ libelle="Unité" requis aide={aide("unite", "U, H (heure), MOIS, AN…")} aideErreur={!!erreursChamps.unite}>
-            {texte("unite", { maxLength: 10 })}
-          </Champ>
-          <Champ libelle="Désignation" requis large aide={aide("designation")} aideErreur>
-            {texte("designation", { maxLength: 200 })}
-          </Champ>
-          <Champ libelle="Marque">{texte("marque", { maxLength: 80 })}</Champ>
-          <Champ libelle="Référence fabricant">{texte("referenceFabricant", { maxLength: 80, placeholder: "ex. P2726HE" })}</Champ>
-          <Champ libelle="Code-barres (EAN)" aide={aide("codeBarres")} aideErreur>
-            {texte("codeBarres", { maxLength: 14, inputMode: "numeric" })}
-          </Champ>
-          <Champ libelle="Description" large>
-            {(idc) => <textarea id={idc} rows={4} value={form.description} onChange={(e) => maj("description", e.target.value)} maxLength={4000} />}
-          </Champ>
-        </div>
-      </fieldset>
+      {!peutModifier && <p className="alerte avertissement">Consultation seule : vous n'avez pas le droit de modifier le catalogue.</p>}
+      <fieldset className="enveloppe" disabled={!peutModifier}>
+        <fieldset>
+          <legend>Identification</legend>
+          <div className="grille">
+            <Champ
+              libelle="Code"
+              requis={!creation}
+              aide={aide("code", creation ? "Laissé vide, il est attribué selon la famille (ex. ECR-0001)." : null)}
+              aideErreur={!!erreursChamps.code}
+            >
+              {texte("code", { maxLength: 30, placeholder: creation ? "Automatique" : undefined })}
+            </Champ>
+            <Champ libelle="Unité" requis aide={aide("unite", "U, H (heure), MOIS, AN…")} aideErreur={!!erreursChamps.unite}>
+              {texte("unite", { maxLength: 10 })}
+            </Champ>
+            <Champ libelle="Désignation" requis large aide={aide("designation")} aideErreur>
+              {texte("designation", { maxLength: 200 })}
+            </Champ>
+            <Champ libelle="Marque">{texte("marque", { maxLength: 80 })}</Champ>
+            <Champ libelle="Référence fabricant">{texte("referenceFabricant", { maxLength: 80, placeholder: "ex. P2726HE" })}</Champ>
+            <Champ libelle="Code-barres (EAN)" aide={aide("codeBarres")} aideErreur>
+              {texte("codeBarres", { maxLength: 14, inputMode: "numeric" })}
+            </Champ>
+            <Champ libelle="Description" large>
+              {(idc) => <textarea id={idc} rows={4} value={form.description} onChange={(e) => maj("description", e.target.value)} maxLength={4000} />}
+            </Champ>
+          </div>
+        </fieldset>
 
-      <fieldset>
-        <legend>Classement</legend>
-        <div className="grille">
-          <Champ libelle="Famille">
-            {(idc) => (
-              <select id={idc} value={form.familleId} onChange={(e) => maj("familleId", e.target.value)}>
-                <option value="">— Sans famille —</option>
-                {familleInactive && <option value={form.familleId}>(famille actuelle)</option>}
-                {familles.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.code} — {f.libelle}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Champ>
-          <Champ libelle="Type">
-            {(idc) => (
-              <select id={idc} value={form.type} onChange={(e) => maj("type", e.target.value as TypeArticle)}>
-                {(Object.keys(LIBELLES_TYPE) as TypeArticle[]).map((t) => (
-                  <option key={t} value={t}>
-                    {LIBELLES_TYPE[t]}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Champ>
-        </div>
-      </fieldset>
+        <fieldset>
+          <legend>Classement</legend>
+          <div className="grille">
+            <Champ libelle="Famille">
+              {(idc) => (
+                <select id={idc} value={form.familleId} onChange={(e) => maj("familleId", e.target.value)}>
+                  <option value="">— Sans famille —</option>
+                  {familleInactive && <option value={form.familleId}>(famille actuelle)</option>}
+                  {familles.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.code} — {f.libelle}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Champ>
+            <Champ libelle="Type">
+              {(idc) => (
+                <select id={idc} value={form.type} onChange={(e) => maj("type", e.target.value as TypeArticle)}>
+                  {(Object.keys(LIBELLES_TYPE) as TypeArticle[]).map((t) => (
+                    <option key={t} value={t}>
+                      {LIBELLES_TYPE[t]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Champ>
+          </div>
+        </fieldset>
 
-      <fieldset>
-        <legend>Prix</legend>
-        <div className="grille">
-          <Champ libelle="Prix d'achat HT (€)" aide={aide("prixAchatHT")} aideErreur>
-            {texte("prixAchatHT", { inputMode: "decimal", placeholder: "0,00" })}
-          </Champ>
-          <Champ
-            libelle="Prix de vente HT (€)"
-            requis={venteAFixer}
-            classe={venteManquante ? "a-fixer" : undefined}
-            aide={aide("prixVenteHT", venteManquante ? "À fixer : l'IA ne propose jamais de prix de vente." : null)}
-            aideErreur={!!erreursChamps.prixVenteHT}
-          >
-            {texte("prixVenteHT", { inputMode: "decimal", placeholder: "0,00" })}
-          </Champ>
-          <Champ libelle="Taux de TVA">
-            {(idc) => (
-              <select id={idc} value={form.tauxTva} onChange={(e) => maj("tauxTva", e.target.value)}>
-                {TAUX_TVA.map((t) => (
-                  <option key={t} value={String(t)}>
-                    {String(t).replace(".", ",")} %
-                  </option>
-                ))}
-              </select>
-            )}
-          </Champ>
-          <Champ libelle="Éco-participation HT (€)" aide={aide("ecoParticipationHT", "Facturée en plus du prix, soumise à TVA, hors marge.")} aideErreur={!!erreursChamps.ecoParticipationHT}>
-            {texte("ecoParticipationHT", { inputMode: "decimal", placeholder: "0,00" })}
-          </Champ>
-          <div className="champ large">
-            <span className="libelle-champ">Prix de vente par coefficient</span>
-            <div className="ligne-coef">
-              <input
-                aria-label="Coefficient à appliquer au prix d'achat"
-                value={coef}
-                onChange={(e) => setCoef(e.target.value)}
-                inputMode="decimal"
-                placeholder="ex. 1,30"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    appliquerCoefficient();
-                  }
-                }}
-              />
-              <button type="button" className="bouton" onClick={appliquerCoefficient} disabled={achat == null || coefSaisi == null || coefSaisi <= 0}>
-                Calculer le prix de vente
-              </button>
+        <fieldset>
+          <legend>Prix</legend>
+          <div className="grille">
+            <Champ libelle="Prix d'achat HT (€)" aide={aide("prixAchatHT")} aideErreur>
+              {texte("prixAchatHT", { inputMode: "decimal", placeholder: "0,00" })}
+            </Champ>
+            <Champ
+              libelle="Prix de vente HT (€)"
+              requis={venteAFixer}
+              classe={venteManquante ? "a-fixer" : undefined}
+              aide={aide("prixVenteHT", venteManquante ? "À fixer : l'IA ne propose jamais de prix de vente." : null)}
+              aideErreur={!!erreursChamps.prixVenteHT}
+            >
+              {texte("prixVenteHT", { inputMode: "decimal", placeholder: "0,00" })}
+            </Champ>
+            <Champ libelle="Taux de TVA">
+              {(idc) => (
+                <select id={idc} value={form.tauxTva} onChange={(e) => maj("tauxTva", e.target.value)}>
+                  {TAUX_TVA.map((t) => (
+                    <option key={t} value={String(t)}>
+                      {String(t).replace(".", ",")} %
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Champ>
+            <Champ libelle="Éco-participation HT (€)" aide={aide("ecoParticipationHT", "Facturée en plus du prix, soumise à TVA, hors marge.")} aideErreur={!!erreursChamps.ecoParticipationHT}>
+              {texte("ecoParticipationHT", { inputMode: "decimal", placeholder: "0,00" })}
+            </Champ>
+            <div className="champ large">
+              <span className="libelle-champ">Prix de vente par coefficient</span>
+              <div className="ligne-coef">
+                <input
+                  aria-label="Coefficient à appliquer au prix d'achat"
+                  value={coef}
+                  onChange={(e) => setCoef(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="ex. 1,30"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      appliquerCoefficient();
+                    }
+                  }}
+                />
+                <button type="button" className="bouton" onClick={appliquerCoefficient} disabled={achat == null || coefSaisi == null || coefSaisi <= 0}>
+                  Calculer le prix de vente
+                </button>
+              </div>
+              <small className="aide">Prix de vente HT = prix d'achat HT × coefficient, arrondi au centime.</small>
             </div>
-            <small className="aide">Prix de vente HT = prix d'achat HT × coefficient, arrondi au centime.</small>
           </div>
-        </div>
-        <dl className="apercu-prix" aria-live="polite">
-          <div>
-            <dt>Prix de vente TTC</dt>
-            <dd>{euros(calcul.prixVenteTTC)}</dd>
-          </div>
-          <div>
-            <dt>dont éco-participation TTC</dt>
-            <dd>{euros(calcul.ecoParticipationTTC)}</dd>
-          </div>
-          <div>
-            <dt>Marge HT</dt>
-            <dd className={calcul.marge != null && calcul.marge < 0 ? "negatif" : undefined}>{euros(calcul.marge)}</dd>
-          </div>
-          <div>
-            <dt>Taux de marque</dt>
-            <dd>{pourcentage(calcul.tauxMarque)}</dd>
-          </div>
-          <div>
-            <dt>Taux de marge</dt>
-            <dd>{pourcentage(calcul.tauxMarge)}</dd>
-          </div>
-          <div>
-            <dt>Coefficient</dt>
-            <dd>{coefficient(calcul.coefficient)}</dd>
-          </div>
-        </dl>
-      </fieldset>
+          <dl className="apercu-prix" aria-live="polite">
+            <div>
+              <dt>Prix de vente TTC</dt>
+              <dd>{euros(calcul.prixVenteTTC)}</dd>
+            </div>
+            <div>
+              <dt>dont éco-participation TTC</dt>
+              <dd>{euros(calcul.ecoParticipationTTC)}</dd>
+            </div>
+            <div>
+              <dt>Marge HT</dt>
+              <dd className={calcul.marge != null && calcul.marge < 0 ? "negatif" : undefined}>{euros(calcul.marge)}</dd>
+            </div>
+            <div>
+              <dt>Taux de marque</dt>
+              <dd>{pourcentage(calcul.tauxMarque)}</dd>
+            </div>
+            <div>
+              <dt>Taux de marge</dt>
+              <dd>{pourcentage(calcul.tauxMarge)}</dd>
+            </div>
+            <div>
+              <dt>Coefficient</dt>
+              <dd>{coefficient(calcul.coefficient)}</dd>
+            </div>
+          </dl>
+        </fieldset>
 
-      <fieldset>
-        <legend>Suivi</legend>
-        <div className="grille">
-          <div className="champ large case">
-            <label>
-              <input type="checkbox" checked={form.suiviSerie} onChange={(e) => maj("suiviSerie", e.target.checked)} /> Suivi par numéro de série
-            </label>
+        <fieldset>
+          <legend>Suivi</legend>
+          <div className="grille">
+            <div className="champ large case">
+              <label>
+                <input type="checkbox" checked={form.suiviSerie} onChange={(e) => maj("suiviSerie", e.target.checked)} /> Suivi par numéro de série
+              </label>
+            </div>
+            <Champ libelle="Garantie constructeur (mois)" aide={aide("garantieMois")} aideErreur>
+              {texte("garantieMois", { inputMode: "numeric" })}
+            </Champ>
+            <Champ libelle="Durée vendue (mois)" aide={aide("dureeMois", "Garantie, licence ou abonnement.")} aideErreur={!!erreursChamps.dureeMois}>
+              {texte("dureeMois", { inputMode: "numeric" })}
+            </Champ>
+            <div className="champ large case">
+              <label>
+                <input type="checkbox" checked={form.actif} onChange={(e) => maj("actif", e.target.checked)} /> Article actif (proposé dans les devis et
+                factures)
+              </label>
+            </div>
+            <Champ libelle="Notes internes" large>
+              {(idc) => <textarea id={idc} rows={3} value={form.notes} onChange={(e) => maj("notes", e.target.value)} maxLength={4000} />}
+            </Champ>
           </div>
-          <Champ libelle="Garantie constructeur (mois)" aide={aide("garantieMois")} aideErreur>
-            {texte("garantieMois", { inputMode: "numeric" })}
-          </Champ>
-          <Champ libelle="Durée vendue (mois)" aide={aide("dureeMois", "Garantie, licence ou abonnement.")} aideErreur={!!erreursChamps.dureeMois}>
-            {texte("dureeMois", { inputMode: "numeric" })}
-          </Champ>
-          <div className="champ large case">
-            <label>
-              <input type="checkbox" checked={form.actif} onChange={(e) => maj("actif", e.target.checked)} /> Article actif (proposé dans les devis et
-              factures)
-            </label>
-          </div>
-          <Champ libelle="Notes internes" large>
-            {(idc) => <textarea id={idc} rows={3} value={form.notes} onChange={(e) => maj("notes", e.target.value)} maxLength={4000} />}
-          </Champ>
-        </div>
+        </fieldset>
       </fieldset>
 
       {erreur && (
@@ -290,9 +295,11 @@ export function FormulaireArticle({ id, initial, familles, origine = "MANUELLE",
       )}
 
       <div className="actions pied">
-        <button type="submit" className="bouton principal" disabled={envoi}>
-          {envoi ? "Enregistrement…" : (libelleEnvoi ?? (creation ? "Créer l'article" : "Enregistrer"))}
-        </button>
+        {peutModifier && (
+          <button type="submit" className="bouton principal" disabled={envoi}>
+            {envoi ? "Enregistrement…" : (libelleEnvoi ?? (creation ? "Créer l'article" : "Enregistrer"))}
+          </button>
+        )}
         <Link to="/articles" className="bouton">
           {creation ? "Annuler" : "Retour à la liste"}
         </Link>

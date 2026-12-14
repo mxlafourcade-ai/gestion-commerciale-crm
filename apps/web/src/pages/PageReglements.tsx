@@ -22,9 +22,11 @@ import {
   versCentimes,
 } from "../utils/facturation";
 import { CHEMIN_PIECE, dateCourte } from "./ListePieces";
+import { usePeut } from "../composants/Session";
 
 /** Règlements : liste, nouvel encaissement réparti sur les factures du client, suppression, contrôle d'intégrité. */
 export function PageReglements() {
+  const peutFacturer = usePeut("facturation");
   const [reglements, setReglements] = useState<Reglement[] | null>(null);
   const [erreur, setErreur] = useState<ErreurAffichee | null>(null);
   const [succes, setSucces] = useState<string | null>(null);
@@ -83,7 +85,7 @@ export function PageReglements() {
           <button type="button" className="bouton" disabled={enControle} onClick={() => void controler()}>
             {enControle ? "Contrôle…" : "Contrôler l'intégrité des factures"}
           </button>
-          {!formulaire && (
+          {!formulaire && peutFacturer && (
             <button
               type="button"
               className="bouton principal"
@@ -166,9 +168,11 @@ export function PageReglements() {
                     ))}
                   </td>
                   <td>
-                    <button type="button" className="bouton petit danger" onClick={() => void supprimer(r)}>
-                      Supprimer
-                    </button>
+                    {peutFacturer && (
+                      <button type="button" className="bouton petit danger" onClick={() => void supprimer(r)}>
+                        Supprimer
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

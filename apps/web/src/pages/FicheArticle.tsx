@@ -6,6 +6,7 @@ import { FormulaireArticle } from "../composants/FormulaireArticle";
 import type { Article, Famille, FournisseurResume } from "../types";
 import { ARTICLE_VIDE, depuisArticle, LIBELLES_TYPE } from "../utils/articles";
 import { euros, lireNombre } from "../utils/prix";
+import { usePeut } from "../composants/Session";
 
 /** La clé force un formulaire neuf quand on passe d'une fiche à une autre. */
 export function FicheArticle() {
@@ -99,6 +100,7 @@ function PageArticle({ id }: { id?: string }) {
 }
 
 function Fournisseurs({ article, onLie }: { article: Article; onLie: () => void }) {
+  const peutModifier = usePeut("catalogue");
   const liens = article.fournisseurs ?? [];
   const [fournisseurs, setFournisseurs] = useState<FournisseurResume[] | null>(null);
   const [erreurListe, setErreurListe] = useState<string | null>(null);
@@ -187,7 +189,7 @@ function Fournisseurs({ article, onLie }: { article: Article; onLie: () => void 
           {erreurListe}
         </p>
       )}
-      {fournisseurs && fournisseurs.length === 0 ? (
+      {!peutModifier ? null : fournisseurs && fournisseurs.length === 0 ? (
         <p className="discret">
           Aucun fournisseur enregistré. Les fournisseurs se créent dans <Link to="/clients/nouveau">Clients</Link>, avec le type « Fournisseur ».
         </p>

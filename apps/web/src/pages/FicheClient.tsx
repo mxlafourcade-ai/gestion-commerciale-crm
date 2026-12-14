@@ -4,6 +4,8 @@ import { api, ErreurApi, messageErreur } from "../api";
 import type { ClientSaisi, Contact, Tiers, TypeTiers } from "../types";
 import { Champ } from "../composants/Champ";
 import { aideSiren, normaliserSiren, sirenValide, tvaDepuisSiren } from "../utils/identifiants";
+import { compteTiersValide } from "../utils/comptabilite";
+import { usePeut } from "../composants/Session";
 
 interface Formulaire {
   code: string;
@@ -20,6 +22,7 @@ interface Formulaire {
   emailFacturation: string;
   conditionsPaiement: string;
   grilleTarifaire: string;
+  compteComptable: string;
 }
 
 const VIDE: Formulaire = {
@@ -37,6 +40,7 @@ const VIDE: Formulaire = {
   emailFacturation: "",
   conditionsPaiement: "",
   grilleTarifaire: "",
+  compteComptable: "",
 };
 
 function depuisTiers(t: Tiers): Formulaire {
@@ -55,6 +59,7 @@ function depuisTiers(t: Tiers): Formulaire {
     emailFacturation: t.emailFacturation ?? "",
     conditionsPaiement: t.conditionsPaiement ?? "",
     grilleTarifaire: t.grilleTarifaire ?? "",
+    compteComptable: t.compteComptable ?? "",
   };
 }
 
@@ -76,6 +81,7 @@ function versApi(f: Formulaire): ClientSaisi {
     emailFacturation: ouNull(f.emailFacturation),
     conditionsPaiement: ouNull(f.conditionsPaiement),
     grilleTarifaire: ouNull(f.grilleTarifaire),
+    compteComptable: ouNull(f.compteComptable.replace(/\s/g, "").toUpperCase()),
   };
 }
 
@@ -89,6 +95,7 @@ function FormulaireClient({ id }: { id?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const creation = !id;
+  const peutModifier = usePeut("clients");
   const [form, setForm] = useState<Formulaire>(VIDE);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [chargement, setChargement] = useState(!creation);
@@ -167,96 +174,123 @@ function FormulaireClient({ id }: { id?: string }) {
       </div>
 
       <form onSubmit={enregistrer} className="formulaire">
-        <fieldset>
-          <legend>Identification</legend>
-          <div className="grille">
-            <Champ libelle="Code" requis>
-              {(idc) => <input id={idc} value={form.code} onChange={(e) => maj("code", e.target.value)} required maxLength={30} autoComplete="off" />}
-            </Champ>
-            <Champ libelle="Type">
-              {(idc) => (
-                <select id={idc} value={form.type} onChange={(e) => maj("type", e.target.value as TypeTiers)}>
-                  <option value="CLIENT">Client</option>
-                  <option value="PROSPECT">Prospect</option>
-                  <option value="FOURNISSEUR">Fournisseur</option>
-                </select>
-              )}
-            </Champ>
-            <Champ libelle="Raison sociale" requis large>
-              {(idc) => <input id={idc} value={form.raisonSociale} onChange={(e) => maj("raisonSociale", e.target.value)} required maxLength={200} />}
-            </Champ>
-            <Champ libelle="SIREN" aide={indicationSiren} aideErreur>
-              {(idc, idAide) => (
-                <input
-                  id={idc}
-                  value={form.siren}
-                  onChange={(e) => maj("siren", e.target.value)}
-                  inputMode="numeric"
-                  placeholder="9 chiffres"
-                  aria-invalid={indicationSiren ? true : undefined}
-                  aria-describedby={idAide}
-                  autoComplete="off"
-                />
-              )}
-            </Champ>
-            <Champ
-              libelle="N° TVA intracom"
-              aide={creation && !form.tvaIntracom && tvaCalculee ? `Laissé vide, il sera calculé : ${tvaCalculee}` : null}
-            >
-              {(idc, idAide) => (
-                <input
-                  id={idc}
-                  value={form.tvaIntracom}
-                  onChange={(e) => maj("tvaIntracom", e.target.value)}
-                  placeholder={tvaCalculee ?? "FR…"}
-                  aria-describedby={idAide}
-                  autoComplete="off"
-                />
-              )}
-            </Champ>
-            <div className="champ large case">
-              <label>
-                <input type="checkbox" checked={form.intraGroupe} onChange={(e) => maj("intraGroupe", e.target.checked)} /> Société du groupe
-                (intra-groupe)
-              </label>
+        {!peutModifier && <p className="alerte avertissement">Consultation seule : vous n'avez pas le droit de modifier les clients.</p>}
+        <fieldset className="enveloppe" disabled={!peutModifier}>
+          <fieldset>
+            <legend>Identification</legend>
+            <div className="grille">
+              <Champ libelle="Code" requis>
+                {(idc) => <input id={idc} value={form.code} onChange={(e) => maj("code", e.target.value)} required maxLength={30} autoComplete="off" />}
+              </Champ>
+              <Champ libelle="Type">
+                {(idc) => (
+                  <select id={idc} value={form.type} onChange={(e) => maj("type", e.target.value as TypeTiers)}>
+                    <option value="CLIENT">Client</option>
+                    <option value="PROSPECT">Prospect</option>
+                    <option value="FOURNISSEUR">Fournisseur</option>
+                  </select>
+                )}
+              </Champ>
+              <Champ libelle="Raison sociale" requis large>
+                {(idc) => <input id={idc} value={form.raisonSociale} onChange={(e) => maj("raisonSociale", e.target.value)} required maxLength={200} />}
+              </Champ>
+              <Champ libelle="SIREN" aide={indicationSiren} aideErreur>
+                {(idc, idAide) => (
+                  <input
+                    id={idc}
+                    value={form.siren}
+                    onChange={(e) => maj("siren", e.target.value)}
+                    inputMode="numeric"
+                    placeholder="9 chiffres"
+                    aria-invalid={indicationSiren ? true : undefined}
+                    aria-describedby={idAide}
+                    autoComplete="off"
+                  />
+                )}
+              </Champ>
+              <Champ
+                libelle="N° TVA intracom"
+                aide={creation && !form.tvaIntracom && tvaCalculee ? `Laissé vide, il sera calculé : ${tvaCalculee}` : null}
+              >
+                {(idc, idAide) => (
+                  <input
+                    id={idc}
+                    value={form.tvaIntracom}
+                    onChange={(e) => maj("tvaIntracom", e.target.value)}
+                    placeholder={tvaCalculee ?? "FR…"}
+                    aria-describedby={idAide}
+                    autoComplete="off"
+                  />
+                )}
+              </Champ>
+              <div className="champ large case">
+                <label>
+                  <input type="checkbox" checked={form.intraGroupe} onChange={(e) => maj("intraGroupe", e.target.checked)} /> Société du groupe
+                  (intra-groupe)
+                </label>
+              </div>
             </div>
-          </div>
-        </fieldset>
+          </fieldset>
 
-        <fieldset>
-          <legend>Coordonnées</legend>
-          <div className="grille">
-            <Champ libelle="Adresse" large>
-              {(idc) => <input id={idc} value={form.adresse} onChange={(e) => maj("adresse", e.target.value)} autoComplete="street-address" />}
-            </Champ>
-            <Champ libelle="Code postal">
-              {(idc) => <input id={idc} value={form.codePostal} onChange={(e) => maj("codePostal", e.target.value)} inputMode="numeric" autoComplete="postal-code" />}
-            </Champ>
-            <Champ libelle="Ville">
-              {(idc) => <input id={idc} value={form.ville} onChange={(e) => maj("ville", e.target.value)} autoComplete="address-level2" />}
-            </Champ>
-            <Champ libelle="Pays">
-              {(idc) => <input id={idc} value={form.pays} onChange={(e) => maj("pays", e.target.value)} autoComplete="country-name" />}
-            </Champ>
-            <Champ libelle="Téléphone">
-              {(idc) => <input id={idc} type="tel" value={form.telephone} onChange={(e) => maj("telephone", e.target.value)} autoComplete="tel" />}
-            </Champ>
-            <Champ libelle="E-mail de facturation" large>
-              {(idc) => <input id={idc} type="email" value={form.emailFacturation} onChange={(e) => maj("emailFacturation", e.target.value)} autoComplete="email" />}
-            </Champ>
-          </div>
-        </fieldset>
+          <fieldset>
+            <legend>Coordonnées</legend>
+            <div className="grille">
+              <Champ libelle="Adresse" large>
+                {(idc) => <input id={idc} value={form.adresse} onChange={(e) => maj("adresse", e.target.value)} autoComplete="street-address" />}
+              </Champ>
+              <Champ libelle="Code postal">
+                {(idc) => <input id={idc} value={form.codePostal} onChange={(e) => maj("codePostal", e.target.value)} inputMode="numeric" autoComplete="postal-code" />}
+              </Champ>
+              <Champ libelle="Ville">
+                {(idc) => <input id={idc} value={form.ville} onChange={(e) => maj("ville", e.target.value)} autoComplete="address-level2" />}
+              </Champ>
+              <Champ libelle="Pays">
+                {(idc) => <input id={idc} value={form.pays} onChange={(e) => maj("pays", e.target.value)} autoComplete="country-name" />}
+              </Champ>
+              <Champ libelle="Téléphone">
+                {(idc) => <input id={idc} type="tel" value={form.telephone} onChange={(e) => maj("telephone", e.target.value)} autoComplete="tel" />}
+              </Champ>
+              <Champ libelle="E-mail de facturation" large>
+                {(idc) => <input id={idc} type="email" value={form.emailFacturation} onChange={(e) => maj("emailFacturation", e.target.value)} autoComplete="email" />}
+              </Champ>
+            </div>
+          </fieldset>
 
-        <fieldset>
-          <legend>Conditions commerciales</legend>
-          <div className="grille">
-            <Champ libelle="Conditions de paiement">
-              {(idc) => <input id={idc} value={form.conditionsPaiement} onChange={(e) => maj("conditionsPaiement", e.target.value)} placeholder="ex. 30 jours fin de mois" />}
-            </Champ>
-            <Champ libelle="Grille tarifaire">
-              {(idc) => <input id={idc} value={form.grilleTarifaire} onChange={(e) => maj("grilleTarifaire", e.target.value)} />}
-            </Champ>
-          </div>
+          <fieldset>
+            <legend>Conditions commerciales</legend>
+            <div className="grille">
+              <Champ libelle="Conditions de paiement">
+                {(idc) => <input id={idc} value={form.conditionsPaiement} onChange={(e) => maj("conditionsPaiement", e.target.value)} placeholder="ex. 30 jours fin de mois" />}
+              </Champ>
+              <Champ libelle="Grille tarifaire">
+                {(idc) => <input id={idc} value={form.grilleTarifaire} onChange={(e) => maj("grilleTarifaire", e.target.value)} />}
+              </Champ>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Comptabilité</legend>
+            <div className="grille">
+              <Champ
+                libelle="Compte tiers comptable"
+                aide={compteTiersValide(form.compteComptable) ? `Compte du client dans Sage 100. Laissé vide, le code client est utilisé${form.code.trim() ? ` (${form.code.trim()})` : ""}.` : "Chiffres et lettres majuscules, 17 caractères au plus."}
+                aideErreur={!compteTiersValide(form.compteComptable)}
+              >
+                {(idc, idAide) => (
+                  <input
+                    id={idc}
+                    className="mono"
+                    value={form.compteComptable}
+                    maxLength={17}
+                    placeholder={form.code.trim() || "ex. CDUPONT"}
+                    aria-describedby={idAide}
+                    aria-invalid={!compteTiersValide(form.compteComptable) || undefined}
+                    onChange={(e) => maj("compteComptable", e.target.value.toUpperCase())}
+                  />
+                )}
+              </Champ>
+            </div>
+          </fieldset>
         </fieldset>
 
         {erreur && (
@@ -278,9 +312,11 @@ function FormulaireClient({ id }: { id?: string }) {
         )}
 
         <div className="actions pied">
-          <button type="submit" className="bouton principal" disabled={envoi}>
-            {envoi ? "Enregistrement…" : creation ? "Créer le client" : "Enregistrer"}
-          </button>
+          {peutModifier && (
+            <button type="submit" className="bouton principal" disabled={envoi}>
+              {envoi ? "Enregistrement…" : creation ? "Créer le client" : "Enregistrer"}
+            </button>
+          )}
           <Link to="/clients" className="bouton">
             {creation ? "Annuler" : "Retour à la liste"}
           </Link>

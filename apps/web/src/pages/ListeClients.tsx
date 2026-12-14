@@ -3,8 +3,10 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, messageErreur } from "../api";
 import type { Tiers } from "../types";
 import { useDebounce } from "../utils/useDebounce";
+import { usePeut } from "../composants/Session";
 
 export function ListeClients() {
+  const peutModifier = usePeut("clients");
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [saisie, setSaisie] = useState(params.get("q") ?? "");
@@ -40,14 +42,16 @@ export function ListeClients() {
     <section>
       <div className="titre-page">
         <h1>Clients</h1>
-        <div className="actions">
-          <Link to="/clients/nouveau" className="bouton principal">
-            Nouveau client
-          </Link>
-          <Link to="/clients/import" className="bouton">
-            Importer depuis Excel
-          </Link>
-        </div>
+        {peutModifier && (
+          <div className="actions">
+            <Link to="/clients/nouveau" className="bouton principal">
+              Nouveau client
+            </Link>
+            <Link to="/clients/import" className="bouton">
+              Importer depuis Excel
+            </Link>
+          </div>
+        )}
       </div>
 
       <input

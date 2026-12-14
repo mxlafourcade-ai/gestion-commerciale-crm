@@ -7,9 +7,11 @@ import { Champ } from "../composants/Champ";
 import { euros } from "../utils/prix";
 import { quantite } from "../utils/stock";
 import { useDebounce } from "../utils/useDebounce";
+import { usePeut } from "../composants/Session";
 
 /** État du stock : quantités par dépôt, réservé sur les commandes en cours, disponible, valeur au coût moyen. */
 export function PageStock() {
+  const peutStock = usePeut("stock");
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -76,21 +78,25 @@ export function PageStock() {
       <div className="titre-page">
         <h1>Stock</h1>
         <div className="actions">
-          <Link to="/stock/reception" className="bouton principal">
-            Réception
-          </Link>
-          <Link to="/stock/sortie" className="bouton">
-            Sortie
-          </Link>
-          <Link to="/stock/retour" className="bouton">
-            Retour client
-          </Link>
-          <Link to="/stock/transfert" className="bouton">
-            Transfert
-          </Link>
-          <Link to="/stock/inventaire" className="bouton">
-            Inventaire
-          </Link>
+          {peutStock && (
+            <>
+              <Link to="/stock/reception" className="bouton principal">
+                Réception
+              </Link>
+              <Link to="/stock/sortie" className="bouton">
+                Sortie
+              </Link>
+              <Link to="/stock/retour" className="bouton">
+                Retour client
+              </Link>
+              <Link to="/stock/transfert" className="bouton">
+                Transfert
+              </Link>
+              <Link to="/stock/inventaire" className="bouton">
+                Inventaire
+              </Link>
+            </>
+          )}
           <Link to="/stock/series" className="bouton">
             Numéros de série
           </Link>
@@ -224,6 +230,7 @@ export function PageStock() {
 
 /** Liste des dépôts et ajout d'un nouveau site. */
 function BlocDepots({ depots, onCree }: { depots: Depot[]; onCree: () => void }) {
+  const peutStock = usePeut("stock");
   const [ouvert, setOuvert] = useState(false);
   const [code, setCode] = useState("");
   const [libelle, setLibelle] = useState("");
@@ -258,7 +265,7 @@ function BlocDepots({ depots, onCree }: { depots: Depot[]; onCree: () => void })
     <section className="bloc bloc-depots">
       <div className="titre-bloc">
         <h2>Dépôts</h2>
-        {!ouvert && (
+        {!ouvert && peutStock && (
           <button type="button" className="bouton petit" onClick={() => setOuvert(true)}>
             Ajouter un dépôt
           </button>

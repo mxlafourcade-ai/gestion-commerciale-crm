@@ -5,12 +5,14 @@ import type { Depot, Piece, PreparationResume } from "../types";
 import { BadgePreparation } from "../pages/ListePreparations";
 import { dateCourte } from "../pages/ListePieces";
 import { AlerteErreur, versErreur, type ErreurAffichee } from "./AlerteErreur";
+import { usePeut } from "./Session";
 
 /**
  * Sur une commande : bouton « Préparer » (ordre de préparation pour ce qui reste à sortir du stock)
  * et liste des ordres de préparation déjà créés.
  */
 export function PreparationsCommande({ piece, avantAction }: { piece: Piece; avantAction: () => Promise<boolean> }) {
+  const peutStock = usePeut("stock");
   const navigate = useNavigate();
   const [liste, setListe] = useState<PreparationResume[]>([]);
   const [depots, setDepots] = useState<Depot[]>([]);
@@ -61,7 +63,7 @@ export function PreparationsCommande({ piece, avantAction }: { piece: Piece; ava
     <section className="bloc preparations-commande" aria-label="Préparation de la commande">
       <div className="titre-bloc">
         <h2>Préparation</h2>
-        {enCours && (
+        {enCours && peutStock && (
           <div className="actions">
             {depots.length > 1 && !ouvert && (
               <select aria-label="Dépôt de préparation" className="choix-depot" value={depotId} onChange={(e) => setDepotId(e.target.value)}>

@@ -6,12 +6,14 @@ import { BadgeStatut } from "../composants/BadgeStatut";
 import { euros } from "../utils/prix";
 import { LIBELLES_STATUT, STATUTS_PAR_TYPE } from "../utils/pieces";
 import { useDebounce } from "../utils/useDebounce";
+import { usePeut } from "../composants/Session";
 
 export const CHEMIN_PIECE: Record<TypePiece, string> = { DEVIS: "/devis", COMMANDE: "/commandes", FACTURE: "/factures", AVOIR: "/avoirs" };
 export const dateCourte = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("fr-FR") : "—");
 
 /** Liste des devis ou des commandes, avec recherche et filtre de statut gardés dans l'URL. */
 export function ListePieces({ type }: { type: TypePiece }) {
+  const peutVendre = usePeut("ventes");
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [saisie, setSaisie] = useState(params.get("q") ?? "");
@@ -60,7 +62,7 @@ export function ListePieces({ type }: { type: TypePiece }) {
     <section>
       <div className="titre-page">
         <h1>{devis ? "Devis" : "Commandes"}</h1>
-        {devis && (
+        {devis && peutVendre && (
           <div className="actions">
             <Link to="/devis/nouveau" className="bouton principal">
               Nouveau devis

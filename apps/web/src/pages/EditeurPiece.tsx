@@ -30,6 +30,7 @@ import {
 } from "../utils/pieces";
 import { calculerEcheance, LIBELLES_CATEGORIE, libelleOrigine, libelleSuite } from "../utils/facturation";
 import { CHEMIN_PIECE, dateCourte } from "./ListePieces";
+import { usePeut } from "../composants/Session";
 
 interface Entete {
   objet: string;
@@ -128,7 +129,11 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
   }, [focusApres, lignes]);
 
   const totaux = useMemo(() => totauxSaisie(lignes), [lignes]);
-  const modifiable = creation || (piece ? pieceModifiable(piece.statut) : false);
+  const peutVendre = usePeut("ventes");
+  const peutFacturer = usePeut("facturation");
+  const modifiableStatut = creation || (piece ? pieceModifiable(piece.statut) : false);
+  // Sans le droit « ventes », la pièce s'affiche en consultation seule.
+  const modifiable = modifiableStatut && peutVendre;
   const devis = type === "DEVIS";
   const facturation = type === "FACTURE" || type === "AVOIR";
   const feminin = type === "COMMANDE" || type === "FACTURE";
@@ -314,9 +319,9 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
     );
   if (piece && piece.type !== type) return <Navigate to={`${CHEMIN_PIECE[piece.type]}/${piece.id}`} replace />;
 
-  const actions = piece ? actionsDisponibles(piece.type, piece.statut) : [];
+  const actions = (piece ? actionsDisponibles(piece.type, piece.statut) : []).filter((a) => (a.code === "valider" ? peutFacturer : peutVendre));
   const titre = creation ? (type === "FACTURE" ? "Nouvelle facture" : "Nouveau devis") : `${NOM_PIECE[type]} ${piece!.numero}`;
-  const facturable = piece?.type === "COMMANDE" && commandeFacturable(piece.statut, piece.suites);
+  const facturable = peutVendre && piece?.type === "COMMANDE" && commandeFacturable(piece.statut, piece.suites);
   const echeancePrevue = facturation && type === "FACTURE" && (creation || piece?.statut === "BROUILLON") ? calculerEcheance(new Date(), entete.conditionsPaiement) : null;
 
   return (
@@ -459,7 +464,8 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
           )}
         </div>
       )}
-      {piece && !modifiable && (
+      {piece && modifiableStatut && !peutVendre && <p className="alerte avertissement">Consultation seule : vous n'avez pas le droit de modifier les devis, commandes et factures.</p>}
+      {piece && !modifiableStatut && (
         <p className="alerte avertissement">
           {piece.statut === "ACCEPTE"
             ? "Ce devis a été accepté et transformé en commande : il ne se modifie plus."

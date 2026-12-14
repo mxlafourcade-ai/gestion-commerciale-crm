@@ -7,6 +7,7 @@ import { euros } from "../utils/prix";
 import { factureEnRetard, totalRestant } from "../utils/facturation";
 import { useDebounce } from "../utils/useDebounce";
 import { CHEMIN_PIECE, dateCourte } from "./ListePieces";
+import { usePeut } from "../composants/Session";
 
 const STATUTS = [
   { valeur: "", libelle: "Brouillons et validé(e)s" },
@@ -17,6 +18,7 @@ const STATUTS = [
 
 /** Liste des factures ou des avoirs (onglets), avec état de paiement, reste dû et filtre « Impayées ». */
 export function ListeFactures({ type }: { type: "FACTURE" | "AVOIR" }) {
+  const peutVendre = usePeut("ventes");
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [saisie, setSaisie] = useState(params.get("q") ?? "");
@@ -70,11 +72,13 @@ export function ListeFactures({ type }: { type: "FACTURE" | "AVOIR" }) {
     <section>
       <div className="titre-page">
         <h1>{facture ? "Factures" : "Avoirs"}</h1>
-        <div className="actions">
-          <Link to="/factures/nouvelle" className="bouton principal">
-            Nouvelle facture
-          </Link>
-        </div>
+        {peutVendre && (
+          <div className="actions">
+            <Link to="/factures/nouvelle" className="bouton principal">
+              Nouvelle facture
+            </Link>
+          </div>
+        )}
       </div>
 
       <nav className="onglets" aria-label="Factures et avoirs">

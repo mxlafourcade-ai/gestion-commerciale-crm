@@ -1,8 +1,10 @@
 import type {
+  ApercuComptable,
   Article,
   ArticleSaisi,
   ControleFacturation,
   Emetteur,
+  EtatAuth,
   ClientSaisi,
   Depot,
   Famille,
@@ -12,7 +14,9 @@ import type {
   LienFournisseurSaisi,
   LigneEtatStock,
   LigneOperationStock,
+  LotExport,
   NumeroSerie,
+  ParametresComptables,
   Piece,
   PieceResume,
   PieceSaisie,
@@ -28,7 +32,11 @@ import type {
   StatutSerie,
   Tiers,
   TypePiece,
+  Utilisateur,
+  UtilisateurModifie,
+  UtilisateurSaisi,
 } from "./types";
+import { nomFichierTelecharge } from "./utils/comptabilite";
 
 /** Erreur renvoyée par l'API, avec le message destiné à l'utilisateur. */
 export class ErreurApi extends Error {
@@ -104,7 +112,35 @@ const LIBELLES: Record<string, string> = {
   affectations: "Affectations",
   factureId: "Facture",
   motif: "Motif",
+  compteComptable: "Compte tiers comptable",
+  identifiant: "Identifiant",
+  nom: "Nom",
+  email: "E-mail",
+  role: "Rôle",
+  droits: "Droits",
+  motDePasse: "Mot de passe",
+  nouveau: "Nouveau mot de passe",
+  actuel: "Mot de passe actuel",
+  du: "Date de début",
+  au: "Date de fin",
+  journalVentes: "Journal des ventes",
+  libelleJournalVentes: "Libellé du journal des ventes",
+  compteCollectifClients: "Compte collectif clients",
+  comptesVente: "Comptes de vente",
+  compteEcoParticipation: "Compte éco-participation",
+  comptesTva: "Comptes de TVA",
+  tresorerie: "Trésorerie",
+  compteVente: "Compte de vente",
 };
+
+/**
+ * Session expirée ou absente (401) reçue sur n'importe quel appel : l'application revient à l'écran de connexion.
+ * Les écrans de connexion s'abonnent à cet événement (voir composants/Session.tsx).
+ */
+export const evenementsSession = new EventTarget();
+export const SESSION_EXPIREE = "session-expiree";
+// Un 401 sur ces routes veut dire « identifiant ou mot de passe incorrect », pas « session expirée ».
+const SANS_ALERTE_401 = ["/api/auth/connexion", "/api/auth/etat"];
 
 interface IssueZod {
   path?: (string | number)[];
@@ -129,6 +165,10 @@ function decrireIssue(i: IssueZod): string {
   return `${champ} : ${detail}.`;
 }
 
+function signalerSessionExpiree(url: string, statut: number) {
+  if (statut === 401 && !SANS_ALERTE_401.some((u) => url.startsWith(u))) evenementsSession.dispatchEvent(new Event(SESSION_EXPIREE));
+}
+
 async function requete<T>(url: string, init?: RequestInit): Promise<T> {
   let rep: Response;
   try {
@@ -146,6 +186,7 @@ async function requete<T>(url: string, init?: RequestInit): Promise<T> {
   }
   if (!rep.ok) {
     const c = (corps ?? {}) as { message?: string; details?: IssueZod[] };
+    signalerSessionExpiree(url, rep.status);
     const message = c.message ?? `Erreur ${rep.status}.`;
     const details = Array.isArray(c.details) ? c.details.map(decrireIssue) : [];
     throw new ErreurApi(message, rep.status, details);
@@ -155,7 +196,80 @@ async function requete<T>(url: string, init?: RequestInit): Promise<T> {
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
+/** Télécharge un fichier renvoyé par l'API (nom tiré de Content-Disposition), en gardant les octets tels quels. */
+async function telecharger(url: string, nomParDefaut: string): Promise<string> {
+  let rep: Response;
+  try {
+    rep = await fetch(url);
+  } catch {
+    throw new ErreurApi("Serveur injoignable. Vérifiez votre connexion et réessayez.", 0);
+  }
+  if (!rep.ok) {
+    signalerSessionExpiree(url, rep.status);
+    let message = `Erreur ${rep.status}.`;
+    try {
+      message = ((await rep.json()) as { message?: string }).message ?? message;
+    } catch {
+      /* corps non JSON */
+    }
+    throw new ErreurApi(message, rep.status);
+  }
+  const nom = nomFichierTelecharge(rep.headers.get("Content-Disposition"), nomParDefaut);
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(await rep.blob());
+  lien.download = nom;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 10_000);
+  return nom;
+}
+
+const enJson = (methode: string, data: unknown): RequestInit => ({ method: methode, headers: JSON_HEADERS, body: JSON.stringify(data) });
+
 export const api = {
+  // --- Connexion et utilisateurs ---
+
+  etatConnexion: (signal?: AbortSignal) => requete<EtatAuth>("/api/auth/etat", { signal }),
+
+  initialiser: (data: { identifiant: string; nom: string; email: string | null; motDePasse: string }) => requete<Utilisateur>("/api/auth/initialisation", enJson("POST", data)),
+
+  connecter: (identifiant: string, motDePasse: string) => requete<Utilisateur>("/api/auth/connexion", enJson("POST", { identifiant, motDePasse })),
+
+  deconnecter: () => requete<null>("/api/auth/deconnexion", { method: "POST" }),
+
+  changerMonMotDePasse: (actuel: string, nouveau: string) => requete<null>("/api/auth/mot-de-passe", enJson("POST", { actuel, nouveau })),
+
+  listerUtilisateurs: (signal?: AbortSignal) => requete<Utilisateur[]>("/api/utilisateurs", { signal }),
+
+  creerUtilisateur: (data: UtilisateurSaisi) => requete<Utilisateur>("/api/utilisateurs", enJson("POST", data)),
+
+  modifierUtilisateur: (id: string, data: UtilisateurModifie) => requete<Utilisateur>(`/api/utilisateurs/${encodeURIComponent(id)}`, enJson("PUT", data)),
+
+  reinitialiserMotDePasse: (id: string, motDePasse: string) => requete<null>(`/api/utilisateurs/${encodeURIComponent(id)}/mot-de-passe`, enJson("POST", { motDePasse })),
+
+  fermerSessions: (id: string) => requete<null>(`/api/utilisateurs/${encodeURIComponent(id)}/deconnecter`, enJson("POST", {})),
+
+  // --- Comptabilité ---
+
+  lireParametresComptables: (signal?: AbortSignal) => requete<ParametresComptables>("/api/comptabilite/parametres", { signal }),
+
+  modifierParametresComptables: (data: Partial<ParametresComptables>) => requete<ParametresComptables>("/api/comptabilite/parametres", enJson("PUT", data)),
+
+  apercuComptable: (du: string, au: string, signal?: AbortSignal) =>
+    requete<ApercuComptable>(`/api/comptabilite/apercu?du=${encodeURIComponent(du)}&au=${encodeURIComponent(au)}`, { signal }),
+
+  creerExportComptable: (du: string, au: string) => requete<LotExport>("/api/comptabilite/exports", enJson("POST", { du, au })),
+
+  listerExportsComptables: (signal?: AbortSignal) => requete<LotExport[]>("/api/comptabilite/exports", { signal }),
+
+  telechargerExport: (lot: LotExport, format: "fec" | "sage") =>
+    telecharger(`/api/comptabilite/exports/${encodeURIComponent(lot.id)}/fichier?format=${format}`, `${lot.numero}-${format}.txt`),
+
+  modifierFamille: (id: string, data: { libelle?: string; actif?: boolean; compteVente?: string | null }) => requete<Famille>(`/api/familles/${encodeURIComponent(id)}`, enJson("PUT", data)),
+
+  creerFamille: (data: { code: string; libelle: string }) => requete<Famille>("/api/familles", enJson("POST", data)),
+
   listerClients: (q: string, signal?: AbortSignal) =>
     requete<Tiers[]>(`/api/clients${q ? `?q=${encodeURIComponent(q)}` : ""}`, { signal }),
 
