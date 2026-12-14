@@ -1,0 +1,10 @@
+# Fichiers exclus de la construction de l'image (le contexte est la racine du dépôt).
+**/node_modules
+**/dist
+**/.env
+**/*.tsbuildinfo
+.git
+.github
+deploiement
+**/*.log
+coverage

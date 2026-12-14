@@ -1,0 +1,17 @@
+# syntax=docker/dockerfile:1
+# Image du service de sauvegarde : outils PostgreSQL 16 (pg_dump, pg_restore, psql) et restic.
+# restic est repris tel quel de son image officielle (binaire autonome), sans rien télécharger d'autre.
+FROM restic/restic:0.20.0 AS restic
+
+FROM postgres:16
+COPY --from=restic /usr/bin/restic /usr/local/bin/restic
+# Certificats racine : nécessaires à restic pour joindre le stockage S3 en HTTPS.
+COPY --from=restic /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY sauvegarde/*.sh /usr/local/bin/sauvegarde/
+RUN chmod 755 /usr/local/bin/sauvegarde/*.sh
+ENV TZ=Europe/Paris \
+    DOSSIER_SAUVEGARDES=/sauvegardes \
+    PATH="/usr/local/bin/sauvegarde:${PATH}"
+HEALTHCHECK --interval=10m --timeout=10s --start-period=30m CMD sauvegarde-recente.sh
+ENTRYPOINT []
+CMD ["planifier.sh"]

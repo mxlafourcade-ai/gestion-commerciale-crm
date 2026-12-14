@@ -1,0 +1,34 @@
+# Proxy HTTPS devant l'application. Le certificat Let's Encrypt est obtenu et renouvelé automatiquement
+# pour le nom de domaine indiqué dans .env (DOMAINE). Les ports 80 et 443 doivent être ouverts
+# et le domaine doit déjà pointer vers l'adresse IP du serveur.
+{$DOMAINE} {
+	encode zstd gzip
+
+	# Fichiers envoyés (imports Excel, enregistrements audio) : 100 Mo au plus.
+	request_body {
+		max_size 100MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+		-Server
+	}
+
+	# Écran « premier lancement » fermé depuis Internet : sinon, quelqu'un découvrant le site avant vous
+	# pourrait créer le premier compte administrateur. Ce compte se crée sur le serveur (voir README).
+	@initialisation path /api/auth/initialisation
+	header @initialisation Content-Type "application/json; charset=utf-8"
+	respond @initialisation `{"message":"Le premier administrateur se crée sur le serveur (voir deploiement/README.md)."}` 403
+
+	# Caddy transmet l'adresse IP réelle du visiteur (X-Forwarded-For) ; l'API fait confiance à Caddy seul.
+	reverse_proxy app:3000
+
+	log {
+		output stdout
+		format console
+	}
+}

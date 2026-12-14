@@ -1,0 +1,113 @@
+# Mise en ligne de la gestion commerciale : base PostgreSQL, application, proxy HTTPS et sauvegardes.
+# Toutes les commandes se lancent depuis ce dossier (deploiement/), après avoir rempli .env :
+#   docker compose up -d --build      démarre (ou met à jour) l'ensemble
+#   docker compose ps                 état des services (« healthy » = en bonne santé)
+#   docker compose logs -f app        journaux de l'application
+# Seuls les ports 80 et 443 (Caddy) sont ouverts sur Internet ; la base et l'API restent internes.
+name: gestion-commerciale
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gc
+      POSTGRES_DB: gestion_commerciale
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?renseignez POSTGRES_PASSWORD dans .env}
+      TZ: Europe/Paris
+    volumes:
+      - base:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gc -d gestion_commerciale"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Aucun port publié : PostgreSQL n'est joignable que par les autres services.
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploiement/Dockerfile
+    image: gestion-commerciale-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      TZ: Europe/Paris
+      DATABASE_URL: postgresql://gc:${POSTGRES_PASSWORD}@postgres:5432/gestion_commerciale
+      URL_PUBLIQUE: ${URL_PUBLIQUE:?renseignez URL_PUBLIQUE dans .env}
+      WEB_ORIGIN: ${URL_PUBLIQUE}
+      # L'API ne reçoit les requêtes que de Caddy (son port n'est pas publié) : elle peut lui faire confiance
+      # pour l'adresse IP réelle des utilisateurs et le protocole HTTPS.
+      CONFIANCE_PROXY: "oui"
+      SERVIR_FRONT: "oui"
+      AUDIO_DIR: /donnees/audio
+      CLE_CHIFFREMENT: ${CLE_CHIFFREMENT:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+    volumes:
+      # Fichiers audio temporaires : volume à part, jamais sauvegardé.
+      - audio:/donnees/audio
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/sante').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAINE: ${DOMAINE:?renseignez DOMAINE dans .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_donnees:/data     # certificats HTTPS : à conserver
+      - caddy_config:/config
+
+  sauvegarde:
+    build:
+      context: .
+      dockerfile: Dockerfile.sauvegarde
+    image: gestion-commerciale-sauvegarde
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: Europe/Paris
+      PGHOST: postgres
+      PGUSER: gc
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: gestion_commerciale
+      HEURE_SAUVEGARDE: ${HEURE_SAUVEGARDE:-02:30}
+      CONSERVATION_LOCALE_JOURS: ${CONSERVATION_LOCALE_JOURS:-14}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${S3_CLE_ACCES:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_CLE_SECRETE:-}
+      AWS_DEFAULT_REGION: ${S3_REGION:-}
+    volumes:
+      # Sauvegardes locales, visibles sur le serveur dans deploiement/sauvegardes/.
+      - ./sauvegardes:/sauvegardes
+      # Cache de restic (accélère les copies distantes).
+      - restic_cache:/root/.cache/restic
+
+volumes:
+  base:
+  audio:
+  caddy_donnees:
+  caddy_config:
+  restic_cache:

@@ -9,13 +9,16 @@
     "test": "vitest run",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "secours-admin": "tsx src/outils/secoursAdmin.ts"
+    "secours-admin": "tsx src/outils/secoursAdmin.ts",
+    "premier-admin": "tsx src/outils/premierAdmin.ts",
+    "verifier-base": "tsx src/outils/verifierBase.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@fastify/cookie": "^11.1.5",
     "@fastify/cors": "^11.4.3",
     "@fastify/multipart": "^10.1.10",
+    "@fastify/static": "^11.0.0",
     "@prisma/client": "^6.19.3",
     "exceljs": "^4.4.0",
     "fastify": "^5.12.9",

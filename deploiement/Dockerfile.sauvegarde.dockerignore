@@ -1,0 +1,3 @@
+# Seuls les scripts de sauvegarde entrent dans l'image (jamais .env ni les fichiers de sauvegarde).
+*
+!sauvegarde/*.sh

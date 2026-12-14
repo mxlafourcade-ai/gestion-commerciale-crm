@@ -3,3 +3,6 @@ dist
 .env
 *.log
 coverage
+
+# Mise en ligne : sauvegardes locales du serveur (le fichier deploiement/.env est déjà exclu par « .env »)
+deploiement/sauvegardes/

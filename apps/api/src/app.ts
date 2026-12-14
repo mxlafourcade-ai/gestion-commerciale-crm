@@ -14,9 +14,10 @@ import { controleAcces, routesUtilisateurs } from "./routes/utilisateurs.js";
 import { routesCrm } from "./routes/crm.js";
 import { analyseurParDefaut, type AnalyseurRDV } from "./ia/analyseRdv.js";
 import { fournisseurParDefaut, type FournisseurIA } from "./ia/propositionArticle.js";
+import { confianceProxy, servirFront } from "./production.js";
 
 export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA; analyseur?: AnalyseurRDV; sansAuthentification?: boolean } = {}) {
-  const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
+  const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: confianceProxy() });
   app.register(cors, { origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" });
   app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
   app.register(cookie);
@@ -44,7 +45,7 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
     app.log.error(err);
     return reply.code(500).send({ message: "Erreur interne." });
   });
-  app.get("/api/sante", async () => ({ ok: true }));
+  app.get("/api/sante", { logLevel: "warn" }, async () => ({ ok: true })); // appelé toutes les 30 s par le contrôle de santé : pas de journal
   app.register(async (scope) => routesClients(scope, prisma));
   app.register(async (scope) => routesPieces(scope, prisma));
   app.register(async (scope) => routesStock(scope, prisma));
@@ -53,5 +54,7 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   app.register(async (scope) => routesUtilisateurs(scope, prisma));
   app.register(async (scope) => routesCrm(scope, prisma, options.analyseur ?? analyseurParDefaut()));
   app.register(async (scope) => routesArticles(scope, prisma, options.ia ?? fournisseurParDefaut()));
+  // Production : l'API sert aussi l'application web construite (une seule origine).
+  servirFront(app);
   return app;
 }

@@ -29,6 +29,10 @@ pnpm dev:api    # API sur http://localhost:3000
 pnpm dev:web    # Application sur http://localhost:5173
 ```
 
+## Mise en ligne
+
+Installation sur un serveur Linux (Docker, HTTPS automatique, sauvegardes chiffrées hors du serveur) : voir [`deploiement/README.md`](deploiement/README.md), guide pas à pas.
+
 ## Tests
 
 ```bash
