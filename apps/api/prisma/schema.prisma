@@ -47,6 +47,7 @@ model Tiers {
   conditionsPaiement  String?
   grilleTarifaire     String?
   source              String?
+  compteComptable     String?   // compte tiers dans Sage ; vide = code client
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
   contacts            Contact[]
@@ -104,6 +105,7 @@ model Famille {
   code      String    @unique
   libelle   String
   actif     Boolean   @default(true)
+  compteVente String?  // compte de produits propre à la famille ; vide = compte selon le type d'article
   createdAt DateTime  @default(now())
   articles  Article[]
 }
@@ -227,6 +229,7 @@ model PieceVente {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
   lignes          LignePiece[]
+  export          ElementExport?
 }
 
 model LignePiece {
@@ -392,6 +395,7 @@ model Reglement {
   commentaire String?
   createdAt   DateTime      @default(now())
   affectations Affectation[]
+  export      ElementExport?
 }
 
 model Affectation {
@@ -401,4 +405,42 @@ model Affectation {
   pieceId     String
   piece       PieceVente @relation(fields: [pieceId], references: [id])
   montant     Decimal    @db.Decimal(14, 2)
+}
+
+// ---------- Export comptable (Sage 100, FEC) ----------
+
+// Paramétrage comptable : une seule ligne (id « PRINCIPAL »). Les tables de comptes sont en JSON.
+model ParametresComptables {
+  id                     String   @id @default("PRINCIPAL")
+  journalVentes          String   @default("VT")
+  libelleJournalVentes   String   @default("Ventes")
+  compteCollectifClients String   @default("411000")
+  comptesVente           Json     // type d'article (STOCKE, SERVICE…) ou LIBRE -> compte de produits
+  compteEcoParticipation String   @default("707000")
+  comptesTva             Json     // taux (« 20 », « 5.5 ») -> compte de TVA collectée
+  tresorerie             Json     // mode de règlement -> { journal, libelleJournal, compte }
+  updatedAt              DateTime @updatedAt
+}
+
+// Lot d'écritures transmis à la comptabilité. Une facture, un avoir ou un règlement n'est exporté qu'une fois.
+model ExportComptable {
+  id          String   @id @default(uuid())
+  numero      String   @unique // EXP-2026-00001
+  du          DateTime
+  au          DateTime
+  utilisateur String
+  nbEcritures Int
+  totalDebit  Decimal  @db.Decimal(14, 2)
+  createdAt   DateTime @default(now())
+  elements    ElementExport[]
+}
+
+model ElementExport {
+  id          String          @id @default(uuid())
+  exportId    String
+  export      ExportComptable @relation(fields: [exportId], references: [id])
+  pieceId     String?         @unique
+  piece       PieceVente?     @relation(fields: [pieceId], references: [id])
+  reglementId String?         @unique
+  reglement   Reglement?      @relation(fields: [reglementId], references: [id])
 }

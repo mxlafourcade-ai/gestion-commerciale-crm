@@ -81,6 +81,23 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
     return reply.code(201).send(f);
   });
 
+  /** Modifie une famille (libellé, compte de vente propre, activation). Pas de valeur par défaut : modification partielle. */
+  app.put("/api/familles/:id", async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const data = z.object({
+      libelle: z.string().min(1).max(100).optional(),
+      actif: z.boolean().optional(),
+      compteVente: z.string().trim().regex(/^[0-9A-Z]{3,13}$/, "Un compte comporte de 3 à 13 chiffres ou lettres majuscules.").nullable().optional(),
+    }).parse(req.body);
+    return prisma.$transaction(async (tx) => {
+      const avant = await tx.famille.findUnique({ where: { id } });
+      if (!avant) throw Object.assign(new Error("Famille introuvable."), { statusCode: 404 });
+      const f = await tx.famille.update({ where: { id }, data });
+      await journaliser(tx, { utilisateur, action: "modification", objet: "Famille", objetId: id, avant, apres: f });
+      return f;
+    });
+  });
+
   app.get("/api/fournisseurs", async () =>
     prisma.tiers.findMany({ where: { type: "FOURNISSEUR" }, orderBy: { raisonSociale: "asc" }, select: { id: true, code: true, raisonSociale: true } }),
   );

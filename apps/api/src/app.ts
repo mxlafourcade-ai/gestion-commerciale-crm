@@ -8,6 +8,7 @@ import { routesArticles } from "./routes/articles.js";
 import { routesPieces } from "./routes/pieces.js";
 import { routesStock } from "./routes/stock.js";
 import { routesPreparations } from "./routes/preparations.js";
+import { routesComptabilite } from "./routes/comptabilite.js";
 import { fournisseurParDefaut, type FournisseurIA } from "./ia/propositionArticle.js";
 
 export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA } = {}) {
@@ -41,6 +42,7 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   app.register(async (scope) => routesPieces(scope, prisma));
   app.register(async (scope) => routesStock(scope, prisma));
   app.register(async (scope) => routesPreparations(scope, prisma));
+  app.register(async (scope) => routesComptabilite(scope, prisma, "systeme"));
   app.register(async (scope) => routesArticles(scope, prisma, options.ia ?? fournisseurParDefaut()));
   return app;
 }

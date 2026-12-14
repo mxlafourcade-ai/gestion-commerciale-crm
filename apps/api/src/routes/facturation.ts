@@ -7,6 +7,7 @@ import { calculerTotaux, numeroPiece } from "../domain/pieces.js";
 import { erreur } from "../stockStore.js";
 import { sirenValide } from "../domain/identifiants.js";
 import { corpsCreation, presenter } from "./pieces.js";
+import { verifierNonExporte } from "./comptabilite.js";
 
 type Creer = (tx: Prisma.TransactionClient, data: z.infer<typeof corpsCreation>, extra?: { origineId?: string }) => Promise<Prisma.PieceVenteGetPayload<{ include: { lignes: true } }> & Record<string, unknown>>;
 
@@ -232,6 +233,7 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
     await prisma.$transaction(async (tx) => {
       const avant = await tx.reglement.findUnique({ where: { id }, include: { affectations: true } });
       if (!avant) throw erreur(404, "Règlement introuvable.");
+      await verifierNonExporte(tx, id);
       await tx.reglement.delete({ where: { id } });
       await journaliser(tx, { utilisateur, action: "suppression", objet: "Reglement", objetId: id, avant });
     });

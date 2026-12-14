@@ -21,6 +21,7 @@ const champsClient = z.object({
   emailFacturation: z.string().email().nullish(),
   conditionsPaiement: z.string().nullish(),
   grilleTarifaire: z.string().nullish(),
+  compteComptable: z.string().trim().regex(/^[0-9A-Z]{1,17}$/, "Compte tiers : chiffres et lettres majuscules, 17 caractères au plus.").nullish(),
 });
 
 const corpsCreation = champsClient.extend({
