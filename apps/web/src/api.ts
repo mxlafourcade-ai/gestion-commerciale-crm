@@ -1,4 +1,4 @@
-import type { ClientSaisi, ResultatImport, Tiers } from "./types";
+import type { Article, ArticleSaisi, ClientSaisi, Famille, FournisseurResume, LienFournisseur, LienFournisseurSaisi, PropositionArticle, ResultatImport, Tiers } from "./types";
 
 /** Erreur renvoyée par l'API, avec le message destiné à l'utilisateur. */
 export class ErreurApi extends Error {
@@ -26,6 +26,27 @@ const LIBELLES: Record<string, string> = {
   emailFacturation: "E-mail de facturation",
   conditionsPaiement: "Conditions de paiement",
   grilleTarifaire: "Grille tarifaire",
+  designation: "Désignation",
+  description: "Description",
+  familleId: "Famille",
+  marque: "Marque",
+  referenceFabricant: "Référence fabricant",
+  codeBarres: "Code-barres",
+  unite: "Unité",
+  prixAchatHT: "Prix d'achat HT",
+  prixVenteHT: "Prix de vente HT",
+  tauxTva: "Taux de TVA",
+  ecoParticipationHT: "Éco-participation HT",
+  suiviSerie: "Suivi par numéro de série",
+  garantieMois: "Garantie (mois)",
+  dureeMois: "Durée (mois)",
+  actif: "Actif",
+  notes: "Notes",
+  origine: "Origine",
+  fournisseurId: "Fournisseur",
+  referenceFournisseur: "Référence fournisseur",
+  delaiJours: "Délai (jours)",
+  texte: "Texte",
 };
 
 interface IssueZod {
@@ -33,14 +54,16 @@ interface IssueZod {
   message?: string;
   code?: string;
   format?: string;
+  origin?: string;
 }
 
 function decrireIssue(i: IssueZod): string {
   const champ = i.path?.length ? (LIBELLES[String(i.path[0])] ?? String(i.path[0])) : "Requête";
   let detail = "valeur invalide";
   if (i.format === "email") detail = "adresse e-mail invalide";
-  else if (i.code === "too_small") detail = "obligatoire";
-  else if (i.code === "too_big") detail = "trop long";
+  else if (i.code === "too_small") detail = i.origin === "number" ? "valeur trop petite" : "obligatoire";
+  else if (i.code === "too_big") detail = i.origin === "number" ? "valeur trop grande" : "trop long";
+  else if (i.code === "custom" && i.message) detail = i.message;
   return `${champ} : ${detail}.`;
 }
 
@@ -87,6 +110,33 @@ export const api = {
     form.append("fichier", fichier);
     return requete<ResultatImport>(`/api/clients/import?mode=${mode}`, { method: "POST", body: form });
   },
+
+  listerFamilles: (signal?: AbortSignal) => requete<Famille[]>("/api/familles", { signal }),
+
+  listerFournisseurs: (signal?: AbortSignal) => requete<FournisseurResume[]>("/api/fournisseurs", { signal }),
+
+  listerArticles: (filtres: { q?: string; familleId?: string; inactifs?: boolean }, signal?: AbortSignal) => {
+    const p = new URLSearchParams();
+    if (filtres.q) p.set("q", filtres.q);
+    if (filtres.familleId) p.set("familleId", filtres.familleId);
+    if (filtres.inactifs) p.set("inactifs", "oui");
+    const qs = p.toString();
+    return requete<Article[]>(`/api/articles${qs ? `?${qs}` : ""}`, { signal });
+  },
+
+  lireArticle: (id: string, signal?: AbortSignal) => requete<Article>(`/api/articles/${encodeURIComponent(id)}`, { signal }),
+
+  creerArticle: (data: ArticleSaisi) =>
+    requete<Article>("/api/articles", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  modifierArticle: (id: string, data: Partial<ArticleSaisi>) =>
+    requete<Article>(`/api/articles/${encodeURIComponent(id)}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  lierFournisseur: (id: string, data: LienFournisseurSaisi) =>
+    requete<LienFournisseur>(`/api/articles/${encodeURIComponent(id)}/fournisseurs`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  proposerArticle: (texte: string, signal?: AbortSignal) =>
+    requete<PropositionArticle>("/api/articles/proposition", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ texte }), signal }),
 };
 
 export function messageErreur(e: unknown): string {

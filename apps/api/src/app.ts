@@ -15,7 +15,9 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
     if (err instanceof ZodError) return reply.code(400).send({ message: "Données invalides.", details: err.issues });
     if ((err as { code?: string }).code === "P2002") {
       const cible = JSON.stringify((err as { meta?: unknown }).meta ?? "");
-      const message = cible.includes("referenceNormalisee")
+      const message = cible.includes("ArticleFournisseur") || cible.includes("fournisseurId")
+        ? "Ce fournisseur est déjà lié à cet article."
+        : cible.includes("referenceNormalisee")
         ? "Un article avec cette référence fabricant existe déjà."
         : cible.includes("codeBarres")
           ? "Un article avec ce code-barres existe déjà."

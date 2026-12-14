@@ -97,6 +97,9 @@ describe("API catalogue", () => {
     const dell = await app.inject({ method: "POST", url: "/api/clients", payload: { code: "FRN-DELL", type: "FOURNISSEUR", raisonSociale: "DELL SAS" } });
     const r = await app.inject({ method: "POST", url: `/api/articles/${id}/fournisseurs`, payload: { fournisseurId: dell.json().id, referenceFournisseur: "210-BRXX", prixAchatHT: 190.4, principal: true } });
     expect(r.statusCode).toBe(201);
+    const deuxFois = await app.inject({ method: "POST", url: `/api/articles/${id}/fournisseurs`, payload: { fournisseurId: dell.json().id } });
+    expect(deuxFois.statusCode).toBe(409);
+    expect(deuxFois.json().message).toMatch(/fournisseur est déjà lié/);
     const fiche = (await app.inject({ method: "GET", url: `/api/articles/${id}` })).json();
     expect(fiche.fournisseurs[0]).toMatchObject({ referenceFournisseur: "210-BRXX", prixAchatHT: 190.4, fournisseur: { raisonSociale: "DELL SAS" } });
     const liste = (await app.inject({ method: "GET", url: "/api/articles?q=p2726-he" })).json();

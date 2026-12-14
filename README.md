@@ -37,3 +37,9 @@ pnpm --filter web build && pnpm --filter web test
 ```
 
 Les tests tournent aussi à chaque envoi sur GitHub (GitHub Actions).
+
+## Catalogue articles et assistant IA
+
+- Écrans : Articles (liste, fiche, « Créer avec l'IA »). Familles de départ créées par la migration (écrans, PC, serveurs, réseau, téléphonie, licences, garanties…).
+- L'assistant reçoit une référence (« Dell P2726HE ») ou une ligne collée d'un devis, d'une facture ou d'un bon de livraison, et propose une fiche. Il ne propose jamais de prix de vente ; le prix d'achat et l'éco-participation ne sont repris que s'ils figurent dans le texte. Rien n'est enregistré avant validation.
+- Pour l'activer : renseigner `ANTHROPIC_API_KEY` dans `apps/api/.env` puis relancer l'API. Sans clé, la création manuelle fonctionne normalement.

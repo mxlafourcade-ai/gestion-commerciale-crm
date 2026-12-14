@@ -1,7 +1,8 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, ErreurApi, messageErreur } from "../api";
 import type { ClientSaisi, Contact, Tiers, TypeTiers } from "../types";
+import { Champ } from "../composants/Champ";
 import { aideSiren, normaliserSiren, sirenValide, tvaDepuisSiren } from "../utils/identifiants";
 
 interface Formulaire {
@@ -316,31 +317,5 @@ function FormulaireClient({ id }: { id?: string }) {
         </section>
       )}
     </section>
-  );
-}
-
-function Champ(props: {
-  libelle: string;
-  requis?: boolean;
-  large?: boolean;
-  aide?: string | null;
-  aideErreur?: boolean;
-  children: (id: string, idAide: string | undefined) => ReactNode;
-}) {
-  const id = useId();
-  const idAide = props.aide ? `${id}-aide` : undefined;
-  return (
-    <div className={`champ${props.large ? " large" : ""}`}>
-      <label htmlFor={id}>
-        {props.libelle}
-        {props.requis && <span className="requis"> *</span>}
-      </label>
-      {props.children(id, idAide)}
-      {props.aide && (
-        <small id={idAide} className={props.aideErreur ? "aide erreur" : "aide"} aria-live="polite">
-          {props.aide}
-        </small>
-      )}
-    </div>
   );
 }
