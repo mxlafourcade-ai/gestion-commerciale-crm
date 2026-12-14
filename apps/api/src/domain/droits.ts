@@ -33,6 +33,7 @@ export function droitRequis(methode: string, url: string): Droit | null {
   if (chemin.startsWith("/api/utilisateurs") || chemin.startsWith("/api/audit")) return "administration";
   if (chemin.startsWith("/api/comptabilite")) return "comptabilite";
   if (lecture) return null;
+  if (chemin.startsWith("/api/microsoft/")) return null; // chacun relie son propre compte Microsoft 365
   if (chemin.startsWith("/api/societe")) return "administration";
   if (chemin.startsWith("/api/clients")) return "clients";
   if (/^\/api\/(articles|familles|fournisseurs)/.test(chemin)) return "catalogue";

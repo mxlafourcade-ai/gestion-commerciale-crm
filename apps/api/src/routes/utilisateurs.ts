@@ -9,7 +9,7 @@ import { empreinteJeton, hacherMotDePasse, nouveauJeton, verifierMotDePasse } fr
 import { DROITS, DUREE_SESSION_MS, DUREE_VERROU_MS, ECHECS_MAX, LISTE_DROITS, ROLES, droitRequis, problemeMotDePasse, type Role } from "../domain/droits.js";
 
 export const COOKIE = "session";
-const ROUTES_PUBLIQUES = new Set(["/api/sante", "/api/auth/etat", "/api/auth/connexion", "/api/auth/initialisation"]);
+const ROUTES_PUBLIQUES = new Set(["/api/sante", "/api/auth/etat", "/api/auth/connexion", "/api/auth/initialisation", "/api/microsoft/retour"]);
 // Empreinte factice : même durée de calcul quand l'identifiant n'existe pas (on ne révèle pas quels comptes existent).
 const EMPREINTE_FACTICE = hacherMotDePasse("mot de passe factice 0");
 

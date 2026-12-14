@@ -6,3 +6,6 @@ coverage
 
 # Mise en ligne : sauvegardes locales du serveur (le fichier deploiement/.env est déjà exclu par « .env »)
 deploiement/sauvegardes/
+
+# Enregistrements audio temporaires (chiffrés) du mode développement
+apps/api/donnees/

@@ -10,6 +10,7 @@ import { extraitPresent, LONGUEUR_MAX_EXTRAIT, lireVtt, mediane } from "../domai
 import { IAIndisponible, IANonConfiguree } from "../ia/propositionArticle.js";
 import type { AnalyseurRDV } from "../ia/analyseRdv.js";
 import { creer, presenter } from "./pieces.js";
+import { purgerAudioSession } from "../audioStore.js";
 
 const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
 const id = z.object({ id: z.string().uuid() });
@@ -40,6 +41,8 @@ const champsActivite = z.object({
   lieu: z.string().max(200).nullable(),
   compteRendu: z.string().max(20_000).nullable(),
   faite: z.boolean(),
+  outlookEventId: z.string().max(500).nullable(), // RDV importé de l'agenda Outlook
+  teamsJoinUrl: z.string().url().max(2000).nullable(),
 });
 
 const presenterOpportunite = <T extends { montantEstimeHT: Prisma.Decimal | null }>(o: T) => ({ ...o, montantEstimeHT: num(o.montantEstimeHT) });
@@ -195,7 +198,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
   app.get("/api/crm/equipe", async () => prisma.utilisateur.findMany({ where: { actif: true }, orderBy: { nom: "asc" }, select: { id: true, nom: true } }));
 
   app.post("/api/activites", async (req, reply) => {
-    const data = champsActivite.partial({ opportuniteId: true, contactId: true, responsableId: true, dureeMinutes: true, lieu: true, compteRendu: true, faite: true }).parse(req.body);
+    const data = champsActivite.partial({ opportuniteId: true, contactId: true, responsableId: true, dureeMinutes: true, lieu: true, compteRendu: true, faite: true, outlookEventId: true, teamsJoinUrl: true }).parse(req.body);
     const a = await prisma.$transaction(async (tx) => {
       await verifierLiens(tx, data);
       const a = await tx.activite.create({ data: { ...data, responsableId: data.responsableId !== undefined ? data.responsableId : (utilisateurCourant()?.id ?? null) } });
@@ -358,6 +361,8 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
       await journaliser(tx, { utilisateur, action: "analyse_ia_rdv", objet: "SessionRDV", objetId: sid, apres: { source: data.source, modele: analyseur.modele, lignes: propositions.length } });
       return maj;
     });
+    // Le texte est accepté : l'enregistrement audio n'a plus de raison d'être conservé.
+    if (resultat.audioFichier && (await purgerAudioSession(prisma, sid))) return presenterSession(await prisma.sessionRDV.findUniqueOrThrow({ where: { id: sid }, include: inclureSession }));
     return presenterSession(resultat);
   });
 
@@ -428,6 +433,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
         include: inclureSession,
       });
       await tx.activite.update({ where: { id: s.activiteId }, data: { faite: true } });
+      if (s.audioFichier) await purgerAudioSession(tx, sid);
       await journaliser(tx, { utilisateur, action: "validation_rdv", objet: "SessionRDV", objetId: sid, apres: { devisId, lignesRetenues: retenues.length, lignesProposees: s.propositions.length, taches: data.taches.length, transcriptionPurgee: true } });
       return maj;
     });
