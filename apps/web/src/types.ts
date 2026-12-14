@@ -607,3 +607,185 @@ export interface LotExport {
   createdAt: string;
   _count?: { elements: number };
 }
+
+// ---------- CRM et rendez-vous assistés ----------
+
+export type EtapeOpportunite = "DECOUVERTE" | "PROPOSITION" | "NEGOCIATION" | "GAGNEE" | "PERDUE";
+export type TypeActivite = "RDV" | "APPEL" | "EMAIL" | "TACHE" | "NOTE";
+export type ConsentementRdv = "ACCORD_ORAL" | "ACCORD_ECRIT" | "REFUS";
+export type SourceRdv = "TRANSCRIPTION_TEAMS" | "TRANSCRIPTION_AUTRE" | "NOTES_COMMERCIAL";
+export type StatutSessionRdv = "EN_COURS" | "ANALYSEE" | "VALIDEE";
+export type StatutProposition = "PROPOSEE" | "ACCEPTEE" | "MODIFIEE" | "REJETEE";
+
+export interface TiersResume {
+  id: string;
+  code: string;
+  raisonSociale: string;
+}
+
+export interface Opportunite {
+  id: string;
+  tiersId: string;
+  titre: string;
+  etape: EtapeOpportunite;
+  montantEstimeHT: number | null;
+  dateCloturePrevue: string | null;
+  commercialId: string | null;
+  motifPerte: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  tiers?: TiersResume;
+  commercial?: { id: string; nom: string } | null;
+  _count?: { activites: number; devis: number };
+}
+
+export interface OpportuniteDetail extends Opportunite {
+  activites: Activite[];
+  devis: { id: string; numero: string; statut: StatutPiece; date: string; totalHT: number }[];
+}
+
+/** Corps accepté par POST /api/opportunites (et partiellement par PUT). */
+export interface OpportuniteSaisie {
+  tiersId: string;
+  titre: string;
+  etape: EtapeOpportunite;
+  montantEstimeHT: number | null;
+  dateCloturePrevue: string | null;
+  commercialId: string | null;
+  motifPerte: string | null;
+  notes: string | null;
+}
+
+export interface Activite {
+  id: string;
+  type: TypeActivite;
+  tiersId: string;
+  opportuniteId: string | null;
+  contactId: string | null;
+  responsableId: string | null;
+  objet: string;
+  date: string;
+  dureeMinutes: number | null;
+  lieu: string | null;
+  compteRendu: string | null;
+  faite: boolean;
+  createdAt: string;
+  updatedAt: string;
+  enRetard?: boolean;
+  tiers?: TiersResume;
+  opportunite?: { id: string; titre: string } | null;
+  contact?: { id: string; nom: string } | null;
+  responsable?: { id?: string; nom: string } | null;
+  session?: { id: string; statut: StatutSessionRdv } | null;
+}
+
+/** Corps accepté par POST /api/activites (et partiellement par PUT). */
+export interface ActiviteSaisie {
+  type: TypeActivite;
+  tiersId: string;
+  opportuniteId: string | null;
+  contactId: string | null;
+  responsableId: string | null;
+  objet: string;
+  date: string;
+  dureeMinutes: number | null;
+  lieu: string | null;
+  compteRendu: string | null;
+  faite: boolean;
+}
+
+export interface EtapePipeline {
+  etape: EtapeOpportunite;
+  nombre: number;
+  montantHT: number;
+}
+
+export interface IndicateursCrm {
+  rdvAssistes: number;
+  delaiMedianHeures: number | null;
+  partLignesConservees: number | null;
+  tauxTransformationDevis: number | null;
+}
+
+export interface Fiche360 {
+  client: Tiers & { contacts: Contact[] };
+  devisEnCours: PieceCrm[];
+  pieces: PieceCrm[];
+  opportunites: Opportunite[];
+  activites: Activite[];
+  parc: SerieInstallee[];
+  garantiesAEcheance: SerieInstallee[];
+}
+
+export interface PieceCrm {
+  id: string;
+  type: TypePiece;
+  numero: string;
+  statut: StatutPiece;
+  date: string;
+  objet: string | null;
+  totalHT: number;
+  totalTTC: number;
+}
+
+export interface SerieInstallee {
+  id: string;
+  numero: string;
+  dateSortie: string | null;
+  finGarantie: string | null;
+  pieceId: string | null;
+  article: { code: string; designation: string };
+}
+
+export interface SyntheseRdv {
+  contexte: string;
+  besoins: string[];
+  contraintes: { budget: string | null; delai: string | null; existant: string | null };
+  decideurs: string[];
+  objections: string[];
+  prochainesEtapes: string[];
+}
+
+export interface Substitution {
+  id: string;
+  code: string;
+  designation: string;
+  disponible: number;
+}
+
+export interface PropositionRdv {
+  id: string;
+  sessionId: string;
+  ordre: number;
+  besoin: string;
+  extrait: string;
+  extraitTrouve: boolean;
+  articleId: string | null;
+  article: { id: string; code: string; designation: string; prixVenteHT: number | null; type: TypeArticle; unite: string } | null;
+  quantite: number;
+  disponible: number | null;
+  substitutions: Substitution[] | null;
+  remarque: string | null;
+  statut: StatutProposition;
+}
+
+export interface SessionRdv {
+  id: string;
+  activiteId: string;
+  consentement: ConsentementRdv;
+  consentementPersonne: string;
+  consentementLe: string;
+  consentementSaisiPar: string;
+  source: SourceRdv | null;
+  transcription: string | null;
+  transcriptionPurgeeLe: string | null;
+  synthese: unknown;
+  modeleIA: string | null;
+  statut: StatutSessionRdv;
+  devisId: string | null;
+  devis: { id: string; numero: string; statut: StatutPiece } | null;
+  activite: Activite;
+  propositions: PropositionRdv[];
+  mentionIA: string;
+}

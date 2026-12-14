@@ -6,6 +6,7 @@ import { Champ } from "../composants/Champ";
 import { aideSiren, normaliserSiren, sirenValide, tvaDepuisSiren } from "../utils/identifiants";
 import { compteTiersValide } from "../utils/comptabilite";
 import { usePeut } from "../composants/Session";
+import { OngletsClient } from "../composants/Crm";
 
 interface Formulaire {
   code: string;
@@ -172,6 +173,7 @@ function FormulaireClient({ id }: { id?: string }) {
           {!creation && form.intraGroupe && <span className="badge">Groupe</span>}
         </h1>
       </div>
+      {!creation && <OngletsClient id={id} />}
 
       <form onSubmit={enregistrer} className="formulaire">
         {!peutModifier && <p className="alerte avertissement">Consultation seule : vous n'avez pas le droit de modifier les clients.</p>}

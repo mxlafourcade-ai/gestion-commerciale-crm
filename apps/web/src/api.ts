@@ -1,4 +1,19 @@
 import type {
+  Activite,
+  ActiviteSaisie,
+  EtapeOpportunite,
+  EtapePipeline,
+  Fiche360,
+  IndicateursCrm,
+  Opportunite,
+  OpportuniteDetail,
+  OpportuniteSaisie,
+  PropositionRdv,
+  SessionRdv,
+  SourceRdv,
+  StatutProposition,
+  ConsentementRdv,
+  TypeActivite,
   ApercuComptable,
   Article,
   ArticleSaisi,
@@ -131,6 +146,26 @@ const LIBELLES: Record<string, string> = {
   comptesTva: "Comptes de TVA",
   tresorerie: "Trésorerie",
   compteVente: "Compte de vente",
+  tiersId: "Client",
+  titre: "Titre",
+  etape: "Étape",
+  montantEstimeHT: "Montant estimé HT",
+  dateCloturePrevue: "Date de clôture prévue",
+  commercialId: "Commercial",
+  motifPerte: "Motif de perte",
+  opportuniteId: "Opportunité",
+  contactId: "Contact",
+  responsableId: "Responsable",
+  dureeMinutes: "Durée",
+  lieu: "Lieu",
+  compteRendu: "Compte rendu",
+  faite: "Fait",
+  consentement: "Consentement",
+  consentementPersonne: "Nom de la personne",
+  source: "Source",
+  synthese: "Synthèse",
+  taches: "Tâches",
+  creerDevis: "Créer le devis",
 };
 
 /**
@@ -424,6 +459,70 @@ export const api = {
     requete<Preparation>(`/api/preparations/${encodeURIComponent(id)}/valider`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ lignes }) }),
 
   annulerPreparation: (id: string) => requete<Preparation>(`/api/preparations/${encodeURIComponent(id)}/annuler`, { method: "POST", headers: JSON_HEADERS, body: "{}" }),
+
+  // --- CRM ---
+
+  listerOpportunites: (filtres: { etape?: EtapeOpportunite; tiersId?: string; ouvertes?: boolean }, signal?: AbortSignal) => {
+    const p = new URLSearchParams();
+    if (filtres.etape) p.set("etape", filtres.etape);
+    if (filtres.tiersId) p.set("tiersId", filtres.tiersId);
+    if (filtres.ouvertes) p.set("ouvertes", "oui");
+    const qs = p.toString();
+    return requete<Opportunite[]>(`/api/opportunites${qs ? `?${qs}` : ""}`, { signal });
+  },
+
+  pipeline: (signal?: AbortSignal) => requete<EtapePipeline[]>("/api/opportunites/pipeline", { signal }),
+
+  lireOpportunite: (id: string, signal?: AbortSignal) => requete<OpportuniteDetail>(`/api/opportunites/${encodeURIComponent(id)}`, { signal }),
+
+  creerOpportunite: (data: Partial<OpportuniteSaisie> & { tiersId: string; titre: string }) => requete<Opportunite>("/api/opportunites", enJson("POST", data)),
+
+  modifierOpportunite: (id: string, data: Partial<OpportuniteSaisie>) => requete<Opportunite>(`/api/opportunites/${encodeURIComponent(id)}`, enJson("PUT", data)),
+
+  listerActivites: (
+    filtres: { tiersId?: string; opportuniteId?: string; type?: TypeActivite; aFaire?: boolean; mesActivites?: boolean; du?: string; au?: string },
+    signal?: AbortSignal,
+  ) => {
+    const p = new URLSearchParams();
+    if (filtres.tiersId) p.set("tiersId", filtres.tiersId);
+    if (filtres.opportuniteId) p.set("opportuniteId", filtres.opportuniteId);
+    if (filtres.type) p.set("type", filtres.type);
+    if (filtres.aFaire) p.set("aFaire", "oui");
+    if (filtres.mesActivites) p.set("mesActivites", "oui");
+    if (filtres.du) p.set("du", filtres.du);
+    if (filtres.au) p.set("au", filtres.au);
+    const qs = p.toString();
+    return requete<Activite[]>(`/api/activites${qs ? `?${qs}` : ""}`, { signal });
+  },
+
+  creerActivite: (data: Partial<ActiviteSaisie> & { type: TypeActivite; tiersId: string; objet: string; date: string }) => requete<Activite>("/api/activites", enJson("POST", data)),
+
+  modifierActivite: (id: string, data: Partial<ActiviteSaisie>) => requete<Activite>(`/api/activites/${encodeURIComponent(id)}`, enJson("PUT", data)),
+
+  fiche360: (tiersId: string, signal?: AbortSignal) => requete<Fiche360>(`/api/crm/clients/${encodeURIComponent(tiersId)}`, { signal }),
+
+  indicateursCrm: (signal?: AbortSignal) => requete<IndicateursCrm>("/api/crm/indicateurs", { signal }),
+
+  // --- Rendez-vous assisté ---
+
+  ouvrirRdv: (activiteId: string, data: { consentement: ConsentementRdv; consentementPersonne: string }) =>
+    requete<SessionRdv>(`/api/activites/${encodeURIComponent(activiteId)}/rdv`, enJson("POST", data)),
+
+  lireRdv: (id: string, signal?: AbortSignal) => requete<SessionRdv>(`/api/rdv/${encodeURIComponent(id)}`, { signal }),
+
+  lireFichierTranscription: (fichier: File) => {
+    const form = new FormData();
+    form.append("fichier", fichier);
+    return requete<{ texte: string }>("/api/rdv/lire-fichier", { method: "POST", body: form });
+  },
+
+  analyserRdv: (id: string, data: { source: SourceRdv; texte: string }) => requete<SessionRdv>(`/api/rdv/${encodeURIComponent(id)}/analyser`, enJson("POST", data)),
+
+  modifierProposition: (id: string, pid: string, data: { statut?: StatutProposition; articleId?: string | null; quantite?: number }) =>
+    requete<PropositionRdv>(`/api/rdv/${encodeURIComponent(id)}/propositions/${encodeURIComponent(pid)}`, enJson("PUT", data)),
+
+  validerRdv: (id: string, data: { synthese?: unknown; creerDevis: boolean; taches: { objet: string; date: string }[] }) =>
+    requete<SessionRdv>(`/api/rdv/${encodeURIComponent(id)}/valider`, enJson("POST", data)),
 };
 
 export function messageErreur(e: unknown): string {

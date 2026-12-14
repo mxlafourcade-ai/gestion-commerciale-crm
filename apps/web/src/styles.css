@@ -518,3 +518,132 @@ fieldset.enveloppe { border: 0; padding: 0; margin: 0; min-width: 0; background:
 .entete nav { flex-wrap: wrap; row-gap: 0.25rem; }
 .etats .badge { white-space: nowrap; }
 .menu-deroulant { min-width: 16rem; }
+
+/* CRM */
+.contenu:has(.page-crm) { max-width: 1250px; }
+.onglets a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.etape-decouverte { background: #eceff2; color: var(--discret); }
+.etape-proposition { background: #e3ecf7; color: var(--accent-fonce); }
+.etape-negociation { background: var(--orange-fond); color: var(--orange); }
+.etape-gagnee { background: var(--vert-fond); color: var(--vert); }
+.etape-perdue { background: var(--rouge-fond); color: var(--rouge); }
+.pipeline { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; }
+.pipeline li { border-radius: var(--rayon); border: 1px solid var(--bord); background: var(--surface); }
+.pipeline li.etape-decouverte, .pipeline li.etape-proposition, .pipeline li.etape-negociation, .pipeline li.etape-gagnee, .pipeline li.etape-perdue { background: var(--surface); color: var(--texte); border-top: 4px solid; }
+.pipeline li.etape-decouverte { border-top-color: #9aa5b1; }
+.pipeline li.etape-proposition { border-top-color: var(--accent); }
+.pipeline li.etape-negociation { border-top-color: #d48a00; }
+.pipeline li.etape-gagnee { border-top-color: var(--vert); }
+.pipeline li.etape-perdue { border-top-color: var(--rouge); }
+.pipeline a { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.6rem 0.75rem; color: inherit; text-decoration: none; }
+.pipeline a:hover { background: #f0f5fb; }
+.pipeline-etape { font-weight: 600; }
+.pipeline-nombre { color: var(--discret); font-size: 0.9rem; }
+.pipeline-montant { font-size: 1.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.deux-colonnes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.deux-colonnes > .bloc { margin-bottom: 1rem; }
+.compteurs-crm .compteur { background: #fafbfc; }
+.compteurs-crm .compteur span:last-child { font-size: 0.9rem; color: var(--discret); }
+.badge.retard-badge { background: var(--rouge-fond); color: var(--rouge); }
+.liste-activites { list-style: none; margin: 0; padding: 0; }
+.liste-activites li { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.55rem 0; border-bottom: 1px solid var(--bord); }
+.liste-activites li:last-child { border-bottom: 0; }
+.liste-activites li.retard { background: linear-gradient(90deg, var(--rouge-fond), transparent 60%); padding-left: 0.4rem; border-left: 3px solid var(--rouge); }
+.liste-activites li.faite .activite-titre a { text-decoration: line-through; color: var(--discret); }
+.case-fait { padding-top: 0.15rem; }
+.case-fait input { width: 1.15rem; height: 1.15rem; cursor: pointer; }
+.activite-corps { flex: 1 1 auto; min-width: 0; }
+.activite-titre { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
+.activite-titre a { font-weight: 500; }
+.activite-titre .badge { margin-left: 0; }
+.type-activite { background: #eceff2; color: var(--texte); }
+.type-rdv { background: #e3ecf7; color: var(--accent-fonce); }
+.type-tache { background: var(--orange-fond); color: var(--orange); }
+.filtres-opportunites { grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem) auto; }
+.bascule-vue { display: flex; gap: 0.25rem; }
+.bouton.actif { border-color: var(--accent); background: #e3ecf7; color: var(--accent-fonce); font-weight: 600; }
+.kanban { display: grid; grid-template-columns: repeat(5, minmax(11rem, 1fr)); gap: 0.6rem; overflow-x: auto; padding-bottom: 0.5rem; }
+.kanban-colonne { background: #eef1f4; border-radius: var(--rayon); padding: 0.6rem; border-top: 4px solid #9aa5b1; min-height: 8rem; }
+.kanban-colonne.etape-proposition { border-top-color: var(--accent); }
+.kanban-colonne.etape-negociation { border-top-color: #d48a00; }
+.kanban-colonne.etape-gagnee { border-top-color: var(--vert); }
+.kanban-colonne.etape-perdue { border-top-color: var(--rouge); }
+.kanban-colonne.etape-decouverte, .kanban-colonne.etape-proposition, .kanban-colonne.etape-negociation, .kanban-colonne.etape-gagnee, .kanban-colonne.etape-perdue { background: #eef1f4; color: var(--texte); }
+.kanban-colonne h2 { font-size: 1rem; margin: 0; }
+.kanban-total { margin: 0 0 0.5rem; }
+.kanban-carte { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.6rem; margin-bottom: 0.45rem; background: var(--surface); border: 1px solid var(--bord); border-radius: var(--rayon); color: inherit; text-decoration: none; font-size: 0.92rem; }
+.kanban-carte:hover { border-color: var(--accent); }
+.liste-simple { list-style: none; margin: 0; padding: 0; }
+.liste-simple li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.35rem; padding: 0.4rem 0; border-bottom: 1px solid var(--bord); }
+.liste-simple li:last-child { border-bottom: 0; }
+.liste-simple .badge { margin-left: 0; }
+.nombre-droite { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.badge.garantie-bientot { background: var(--orange-fond); color: var(--orange); }
+.badge.garantie-expiree-crm { background: var(--rouge-fond); color: var(--rouge); }
+.garanties-alerte ul { margin-top: 0.35rem; }
+
+/* Rendez-vous assisté */
+.entete-rdv { margin-bottom: 1rem; }
+.etapes-rdv { list-style: none; display: flex; gap: 0.4rem; margin: 0 0 1rem; padding: 0; flex-wrap: wrap; }
+.etapes-rdv li { flex: 1 1 10rem; display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--discret); }
+.etapes-rdv li.courante { border-color: var(--accent); color: var(--accent-fonce); font-weight: 600; background: #f0f5fb; }
+.etapes-rdv li.faite { color: var(--vert); }
+.numero-etape { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #eceff2; font-weight: 600; font-size: 0.9rem; }
+.etapes-rdv li.courante .numero-etape { background: var(--accent); color: #fff; }
+.etapes-rdv li.faite .numero-etape { background: var(--vert-fond); }
+.texte-a-lire { margin: 0.5rem 0 1rem; padding: 0.85rem 1.1rem; background: #f4f7fb; border-left: 4px solid var(--accent); border-radius: 0 var(--rayon) var(--rayon) 0; font-size: 1.05rem; }
+.texte-a-lire ul { margin: 0.5rem 0; padding-left: 1.2rem; }
+.texte-a-lire li { margin-bottom: 0.35rem; }
+.texte-a-lire p { margin: 0.35rem 0; }
+.choix-consentement, .choix-mode { border: 0; padding: 0; margin: 0 0 1rem; display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.choix-consentement legend { font-weight: 600; margin-bottom: 0.4rem; padding: 0; }
+.choix-carte { flex: 1 1 14rem; display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.65rem 0.8rem; border: 1px solid var(--bord); border-radius: var(--rayon); cursor: pointer; background: var(--surface); }
+.choix-carte span { display: flex; flex-direction: column; }
+.choix-carte input { width: auto; min-height: 0; margin-top: 0.25rem; }
+.choix-carte.choisi { border: 2px solid var(--accent); background: #f0f5fb; }
+.choix-carte.refus.choisi { border-color: var(--orange); background: var(--orange-fond); }
+.import-vtt { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+.aide-teams { flex-basis: 100%; margin: 0 0 0.25rem; padding: 0.5rem 0.75rem; background: #f4f7fb; border-radius: var(--rayon); }
+.zone-transcription { font-size: 0.95rem; }
+.attente-ia { padding: 0.75rem 1rem; border: 1px solid var(--accent); background: #f0f5fb; border-radius: var(--rayon); color: var(--accent-fonce); }
+.attente-ia .roue { width: 1.5rem; height: 1.5rem; }
+.bandeau-ia { margin: 0 0 1rem; padding: 0.7rem 0.9rem; border-radius: var(--rayon); background: #efe7fb; border: 1px solid #d6c4f2; color: #4a2380; }
+.synthese-rdv { border: 1px solid var(--bord); border-radius: var(--rayon); padding: 0.75rem 1rem 1rem; margin: 0; }
+.synthese-rdv legend { font-weight: 600; padding: 0 0.35rem; }
+.propositions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.proposition-ligne { border: 1px solid var(--bord); border-left: 4px solid var(--accent); border-radius: var(--rayon); padding: 0.75rem 0.9rem; background: var(--surface); }
+.proposition-ligne.statut-prop-acceptee, .proposition-ligne.statut-prop-modifiee { border-left-color: var(--vert); background: #fbfefc; }
+.proposition-ligne.statut-prop-rejetee { border-left-color: #9aa5b1; background: #f6f7f9; color: var(--discret); }
+.proposition-ligne.statut-prop-rejetee h3 { text-decoration: line-through; }
+.proposition-ligne[aria-busy="true"] { opacity: 0.6; }
+.proposition-entete { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.proposition-entete h3 { margin: 0 0 0.4rem; }
+.prop-proposee { background: #e3ecf7; color: var(--accent-fonce); }
+.prop-acceptee, .prop-modifiee { background: var(--vert-fond); color: var(--vert); }
+.prop-rejetee { background: #eceff2; color: var(--discret); }
+blockquote.extrait { margin: 0 0 0.5rem; padding: 0.35rem 0.75rem; border-left: 3px solid #b9c4d0; color: #3e4c59; font-style: italic; background: #fafbfc; }
+blockquote.petit-extrait { font-size: 0.85rem; margin: 0.25rem 0 0; }
+.alerte.petit-alerte { margin: 0.35rem 0; padding: 0.35rem 0.6rem; font-size: 0.9rem; }
+.proposition-article { display: grid; grid-template-columns: minmax(0, 1fr) 7rem 13rem; gap: 0.5rem 1rem; align-items: start; }
+.proposition-article p { margin: 0.2rem 0 0; }
+.champ-quantite-rdv input { text-align: right; }
+.badge.rupture { font-weight: 700; }
+.stock-rdv .badge { margin-left: 0; }
+.substitutions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.5rem 0; padding: 0.45rem 0.6rem; background: var(--orange-fond); border-radius: var(--rayon); }
+.remarque-ia { margin: 0.4rem 0; font-size: 0.9rem; color: var(--discret); }
+.choix-article { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px dashed var(--accent); border-radius: var(--rayon); }
+.proposition-ligne > .actions { margin-top: 0.5rem; }
+.barre-suivante { align-items: center; }
+.taches-suivi { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.taches-suivi li { display: grid; grid-template-columns: auto minmax(0, 1fr) 11rem; gap: 0.5rem; align-items: center; }
+.recap-lignes { margin: 0.4rem 0 0.75rem; padding-left: 1.2rem; }
+.synthese-lecture .large { grid-column: 1 / -1; }
+.synthese-lecture ul { margin: 0; padding-left: 1.1rem; }
+@media (max-width: 800px) {
+  .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .deux-colonnes { grid-template-columns: 1fr; }
+  .proposition-article { grid-template-columns: 1fr; }
+  .filtres-opportunites { grid-template-columns: 1fr; }
+  .taches-suivi li { grid-template-columns: auto minmax(0, 1fr); }
+}
+.liste-activites .bouton { white-space: nowrap; flex: none; }

@@ -18,6 +18,10 @@ describe("droits", () => {
 
   it("droit nécessaire pour ouvrir une page", () => {
     expect(droitPourPage("/utilisateurs")).toBe("administration");
+    expect(droitPourPage("/crm/opportunites/nouvelle")).toBe("ventes");
+    expect(droitPourPage("/crm/activites/nouvelle")).toBe("ventes");
+    expect(droitPourPage("/crm")).toBeNull();
+    expect(droitPourPage("/crm/opportunites/123")).toBeNull();
     expect(droitPourPage("/parametres/societe")).toBe("administration");
     expect(droitPourPage("/comptabilite")).toBe("comptabilite");
     expect(droitPourPage("/comptabilite/parametres/")).toBe("comptabilite");

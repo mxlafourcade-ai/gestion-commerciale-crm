@@ -20,6 +20,8 @@ export function RechercheCatalogue(props: {
   onLigneLibre?: (designation: string, quantite: number) => void;
   /** Mode stock : libellé et aide adaptés, pas d'option « description », articles non stockés signalés. */
   stock?: boolean;
+  /** Choix d'un article de remplacement (rendez-vous assisté) : ni option « description » ni saisie « 3*code ». */
+  choix?: boolean;
   libelle?: string;
 }) {
   const id = useId();
@@ -180,7 +182,7 @@ export function RechercheCatalogue(props: {
             </ul>
           )}
         </div>
-        {!props.stock && (
+        {!props.stock && !props.choix && (
         <label className="case-filtre">
           <input
             type="checkbox"
@@ -195,7 +197,7 @@ export function RechercheCatalogue(props: {
         )}
       </div>
       <p id={`${id}-aide`} className="aide">
-        {props.stock
+        {props.stock || props.choix
           ? "Entrée choisit l'article surligné (flèches ↑ ↓ pour choisir). Le code-barres de l'article fonctionne aussi."
           : "Entrée ajoute l'article surligné (flèches ↑ ↓ pour choisir). Astuce : « 3*p2726he » ajoute 3 unités."}
       </p>

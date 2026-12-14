@@ -23,6 +23,12 @@ import { EcranConnexion, EcranInitialisation, EcranMotDePasseObligatoire, PageMo
 import { PageUtilisateurs } from "./pages/Utilisateurs";
 import { PageComptabilite } from "./pages/Comptabilite";
 import { PageParametrageComptable } from "./pages/ParametrageComptable";
+import { TableauBordCrm } from "./pages/crm/TableauBordCrm";
+import { ListeOpportunites } from "./pages/crm/ListeOpportunites";
+import { FicheOpportunite } from "./pages/crm/FicheOpportunite";
+import { EditeurActivite } from "./pages/crm/EditeurActivite";
+import { RendezVousAssiste } from "./pages/crm/RendezVousAssiste";
+import { SuiviClient } from "./pages/crm/SuiviClient";
 import { FournisseurSession, useSession } from "./composants/Session";
 import { MenuUtilisateur } from "./composants/MenuUtilisateur";
 import { droitPourPage } from "./utils/droits";
@@ -88,6 +94,7 @@ function Application() {
             Clients
           </NavLink>
           {peut("clients") && <NavLink to="/clients/import">Import</NavLink>}
+          <NavLink to="/crm">CRM</NavLink>
           <NavLink to="/articles">Articles</NavLink>
           <NavLink to="/devis">Devis</NavLink>
           <NavLink to="/commandes">Commandes</NavLink>
@@ -111,6 +118,14 @@ function Application() {
             <Route path="/clients/nouveau" element={<FicheClient />} />
             <Route path="/clients/import" element={<ImportClients />} />
             <Route path="/clients/:id" element={<FicheClient />} />
+            <Route path="/clients/:id/suivi" element={<SuiviClient />} />
+            <Route path="/crm" element={<TableauBordCrm />} />
+            <Route path="/crm/opportunites" element={<ListeOpportunites />} />
+            <Route path="/crm/opportunites/nouvelle" element={<FicheOpportunite />} />
+            <Route path="/crm/opportunites/:id" element={<FicheOpportunite />} />
+            <Route path="/crm/activites/nouvelle" element={<EditeurActivite />} />
+            <Route path="/crm/activites/:id" element={<EditeurActivite />} />
+            <Route path="/crm/rdv/:id" element={<RendezVousAssiste />} />
             <Route path="/articles" element={<ListeArticles />} />
             <Route path="/articles/nouveau" element={<FicheArticle />} />
             <Route path="/articles/assistant" element={<AssistantArticle />} />
