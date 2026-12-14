@@ -7,7 +7,7 @@ import { euros } from "../utils/prix";
 import { LIBELLES_STATUT, STATUTS_PAR_TYPE } from "../utils/pieces";
 import { useDebounce } from "../utils/useDebounce";
 
-export const CHEMIN_PIECE: Record<TypePiece, string> = { DEVIS: "/devis", COMMANDE: "/commandes" };
+export const CHEMIN_PIECE: Record<TypePiece, string> = { DEVIS: "/devis", COMMANDE: "/commandes", FACTURE: "/factures", AVOIR: "/avoirs" };
 export const dateCourte = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("fr-FR") : "—");
 
 /** Liste des devis ou des commandes, avec recherche et filtre de statut gardés dans l'URL. */

@@ -1,6 +1,8 @@
 import type {
   Article,
   ArticleSaisi,
+  ControleFacturation,
+  Emetteur,
   ClientSaisi,
   Depot,
   Famille,
@@ -17,7 +19,10 @@ import type {
   Preparation,
   PreparationResume,
   PropositionArticle,
+  Reglement,
+  ReglementSaisi,
   ResultatImport,
+  SocieteSaisie,
   StatutPiece,
   StatutPreparation,
   StatutSerie,
@@ -91,6 +96,14 @@ const LIBELLES: Record<string, string> = {
   quantitePreparee: "Quantité préparée",
   articleId: "Article",
   libelle: "Libellé",
+  adresseLivraison: "Adresse de livraison",
+  montant: "Montant",
+  date: "Date",
+  mode: "Mode de règlement",
+  sens: "Sens",
+  affectations: "Affectations",
+  factureId: "Facture",
+  motif: "Motif",
 };
 
 interface IssueZod {
@@ -187,11 +200,12 @@ export const api = {
   proposerArticle: (texte: string, signal?: AbortSignal) =>
     requete<PropositionArticle>("/api/articles/proposition", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ texte }), signal }),
 
-  listerPieces: (filtres: { type: TypePiece; statut?: string; q?: string; clientId?: string }, signal?: AbortSignal) => {
+  listerPieces: (filtres: { type: TypePiece; statut?: string; q?: string; clientId?: string; impayees?: boolean }, signal?: AbortSignal) => {
     const p = new URLSearchParams({ type: filtres.type });
     if (filtres.statut) p.set("statut", filtres.statut);
     if (filtres.q) p.set("q", filtres.q);
     if (filtres.clientId) p.set("clientId", filtres.clientId);
+    if (filtres.impayees) p.set("impayees", "oui");
     return requete<PieceResume[]>(`/api/pieces?${p.toString()}`, { signal });
   },
 
@@ -208,6 +222,31 @@ export const api = {
 
   transformerDevis: (id: string, referenceClient: string | null) =>
     requete<Piece>(`/api/pieces/${encodeURIComponent(id)}/transformer`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ referenceClient }) }),
+
+  // --- Facturation ---
+
+  facturerCommande: (id: string) => requete<Piece>(`/api/pieces/${encodeURIComponent(id)}/facturer`, { method: "POST", headers: JSON_HEADERS, body: "{}" }),
+
+  validerPiece: (id: string) => requete<Piece>(`/api/pieces/${encodeURIComponent(id)}/valider`, { method: "POST", headers: JSON_HEADERS, body: "{}" }),
+
+  creerAvoir: (factureId: string, data: { motif?: string | null; lignes?: { ligneId: string; quantite: number }[] }) =>
+    requete<Piece>(`/api/pieces/${encodeURIComponent(factureId)}/avoir`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  imputerAvoir: (avoirId: string, data: { factureId: string; montant: number }) =>
+    requete<Reglement>(`/api/pieces/${encodeURIComponent(avoirId)}/imputer`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  listerReglements: (filtres: { clientId?: string }, signal?: AbortSignal) =>
+    requete<Reglement[]>(`/api/reglements${filtres.clientId ? `?clientId=${encodeURIComponent(filtres.clientId)}` : ""}`, { signal }),
+
+  creerReglement: (data: ReglementSaisi) => requete<Reglement>("/api/reglements", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  supprimerReglement: (id: string) => requete<null>(`/api/reglements/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  controlerFacturation: () => requete<ControleFacturation>("/api/facturation/controle"),
+
+  lireSociete: (signal?: AbortSignal) => requete<Emetteur | null>("/api/societe", { signal }),
+
+  modifierSociete: (data: SocieteSaisie) => requete<Emetteur>("/api/societe", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(data) }),
 
   // --- Stock ---
 

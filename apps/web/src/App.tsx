@@ -1,4 +1,4 @@
-import { Link, NavLink, Navigate, Route, Routes } from "react-router";
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router";
 import { ListeClients } from "./pages/ListeClients";
 import { FicheClient } from "./pages/FicheClient";
 import { ImportClients } from "./pages/ImportClients";
@@ -16,8 +16,13 @@ import { RechercheSeries } from "./pages/RechercheSeries";
 import { ListePreparations } from "./pages/ListePreparations";
 import { PagePreparation } from "./pages/PagePreparation";
 import { ImpressionPreparation } from "./pages/ImpressionPreparation";
+import { ListeFactures } from "./pages/ListeFactures";
+import { PageReglements } from "./pages/PageReglements";
+import { ParametresSociete } from "./pages/ParametresSociete";
 
 export function App() {
+  const { pathname } = useLocation();
+  const facturesActif = pathname.startsWith("/factures") || pathname.startsWith("/avoirs");
   return (
     <>
       <header className="entete">
@@ -34,7 +39,14 @@ export function App() {
           <NavLink to="/commandes">Commandes</NavLink>
           <NavLink to="/preparations">Préparations</NavLink>
           <NavLink to="/stock">Stock</NavLink>
+          <NavLink to="/factures" className={() => (facturesActif ? "active" : undefined)}>
+            Factures
+          </NavLink>
+          <NavLink to="/reglements">Règlements</NavLink>
         </nav>
+        <NavLink to="/parametres/societe" className="lien-parametres" title="Coordonnées de votre société (en-tête des pièces)">
+          Société
+        </NavLink>
       </header>
       <main className="contenu">
         <Routes>
@@ -52,6 +64,13 @@ export function App() {
           <Route path="/devis/:id" element={<PagePiece type="DEVIS" />} />
           <Route path="/commandes" element={<ListePieces key="commandes" type="COMMANDE" />} />
           <Route path="/commandes/:id" element={<PagePiece type="COMMANDE" />} />
+          <Route path="/factures" element={<ListeFactures key="factures" type="FACTURE" />} />
+          <Route path="/factures/nouvelle" element={<PagePiece type="FACTURE" />} />
+          <Route path="/factures/:id" element={<PagePiece type="FACTURE" />} />
+          <Route path="/avoirs" element={<ListeFactures key="avoirs" type="AVOIR" />} />
+          <Route path="/avoirs/:id" element={<PagePiece type="AVOIR" />} />
+          <Route path="/reglements" element={<PageReglements />} />
+          <Route path="/parametres/societe" element={<ParametresSociete />} />
           <Route path="/pieces/:id/impression" element={<ImpressionPiece />} />
           <Route path="/stock" element={<PageStock />} />
           <Route path="/stock/articles/:id" element={<StockArticle />} />

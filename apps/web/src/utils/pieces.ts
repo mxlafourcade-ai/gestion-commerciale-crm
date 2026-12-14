@@ -1,4 +1,4 @@
-// Pièces de vente (devis, commandes) côté navigateur.
+// Pièces de vente (devis, commandes, factures, avoirs) côté navigateur.
 // Les calculs reprennent exactement apps/api/src/domain/pieces.ts : montants en BigInt, arrondi au centime
 // « demi s'éloignant de zéro », TVA calculée par taux sur la somme des bases.
 import type { Article, LignePieceSaisie, StatutPiece, TypePiece } from "../types";
@@ -119,11 +119,14 @@ export const LIBELLES_STATUT: Record<StatutPiece, string> = {
   PREPAREE: "Préparée",
   LIVREE: "Livrée",
   ANNULEE: "Annulée",
+  VALIDEE: "Validée",
 };
 
 export const STATUTS_PAR_TYPE: Record<TypePiece, StatutPiece[]> = {
   DEVIS: ["BROUILLON", "ENVOYE", "ACCEPTE", "REFUSE", "ANNULEE"],
   COMMANDE: ["EN_COURS", "PREPAREE", "LIVREE", "ANNULEE"],
+  FACTURE: ["BROUILLON", "VALIDEE", "ANNULEE"],
+  AVOIR: ["BROUILLON", "VALIDEE", "ANNULEE"],
 };
 
 /** Même règle que l'API : modifiable tant que la pièce n'est ni acceptée, ni préparée, ni annulée. */
@@ -146,11 +149,25 @@ export function devisExpire(p: { type: TypePiece; statut: StatutPiece; dateValid
 
 export type ActionPiece =
   | { code: "statut"; statut: StatutPiece; libelle: string; confirmation?: string }
-  | { code: "transformer"; libelle: string };
+  | { code: "transformer"; libelle: string }
+  | { code: "valider"; libelle: string };
+
+/** Une commande se facture une fois en cours, préparée ou livrée, et si elle n'a pas déjà une facture (non abandonnée). */
+export function commandeFacturable(statut: StatutPiece, suites: { type: TypePiece; statut: StatutPiece }[]): boolean {
+  return ["EN_COURS", "PREPAREE", "LIVREE"].includes(statut) && !suites.some((s) => s.type === "FACTURE" && s.statut !== "ANNULEE");
+}
 
 /** Actions proposées selon le type et le statut (reflet des transitions autorisées par l'API). */
 export function actionsDisponibles(type: TypePiece, statut: StatutPiece): ActionPiece[] {
   const a: ActionPiece[] = [];
+  if (type === "FACTURE" || type === "AVOIR") {
+    // Un brouillon se valide (numéro définitif, inaltérable) ou s'abandonne ; une pièce validée ne change plus.
+    if (statut === "BROUILLON") {
+      a.push({ code: "valider", libelle: type === "FACTURE" ? "Valider la facture" : "Valider l'avoir" });
+      a.push({ code: "statut", statut: "ANNULEE", libelle: "Abandonner le brouillon", confirmation: `Abandonner ce brouillon ${type === "FACTURE" ? "de facture" : "d'avoir"} ? Il ne pourra plus être validé.` });
+    }
+    return a;
+  }
   if (type === "DEVIS") {
     if (statut === "BROUILLON") a.push({ code: "statut", statut: "ENVOYE", libelle: "Marquer envoyé" });
     if (statut === "ENVOYE" || statut === "REFUSE") a.push({ code: "statut", statut: "BROUILLON", libelle: "Repasser en brouillon" });

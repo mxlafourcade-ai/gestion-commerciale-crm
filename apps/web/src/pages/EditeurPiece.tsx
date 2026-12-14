@@ -7,11 +7,14 @@ import { ChoixClient, type ClientChoisi } from "../composants/ChoixClient";
 import { RechercheCatalogue } from "../composants/RechercheCatalogue";
 import { BadgeStatut } from "../composants/BadgeStatut";
 import { PreparationsCommande } from "../composants/PreparationsCommande";
+import { BadgeFacturation } from "../composants/BadgeFacturation";
+import { PaiementsPiece } from "../composants/PaiementsPiece";
 import { TAUX_TVA } from "../utils/articles";
 import { euros, pourcentage } from "../utils/prix";
 import {
   actionsDisponibles,
   champsInvalides,
+  commandeFacturable,
   dateLocale,
   erreursLignes,
   ligneDepuisApi,
@@ -25,6 +28,7 @@ import {
   type ActionPiece,
   type LigneEdition,
 } from "../utils/pieces";
+import { calculerEcheance, LIBELLES_CATEGORIE, libelleOrigine, libelleSuite } from "../utils/facturation";
 import { CHEMIN_PIECE, dateCourte } from "./ListePieces";
 
 interface Entete {
@@ -33,9 +37,12 @@ interface Entete {
   dateValidite: string;
   conditionsPaiement: string;
   notes: string;
+  adresseLivraison: string;
 }
 
-const ENTETE_VIDE: Entete = { objet: "", referenceClient: "", dateValidite: "", conditionsPaiement: "", notes: "" };
+const ENTETE_VIDE: Entete = { objet: "", referenceClient: "", dateValidite: "", conditionsPaiement: "", notes: "", adresseLivraison: "" };
+const NOM_PIECE: Record<TypePiece, string> = { DEVIS: "Devis", COMMANDE: "Commande", FACTURE: "Facture", AVOIR: "Avoir" };
+const NOM_LISTE: Record<TypePiece, string> = { DEVIS: "Devis", COMMANDE: "Commandes", FACTURE: "Factures", AVOIR: "Avoirs" };
 const ouNull = (s: string) => (s.trim() === "" ? null : s.trim());
 const dansTrenteJours = () => dateLocale(new Date(Date.now() + 30 * 86400_000));
 const fmtTaux = (t: number) => `${String(t).replace(".", ",")} %`;
@@ -43,7 +50,11 @@ const fmtTaux = (t: number) => `${String(t).replace(".", ",")} %`;
 type Erreur = { message: string; details: string[] };
 const versErreur = (e: unknown): Erreur => ({ message: messageErreur(e), details: e instanceof ErreurApi ? e.details : [] });
 
-/** Devis ou commande : création, modification, ou lecture seule quand la pièce n'est plus modifiable. */
+/**
+ * Devis, commande, facture ou avoir : création, modification, ou lecture seule quand la pièce n'est plus modifiable.
+ * Une facture ou un avoir se modifie tant qu'il est en brouillon ; une fois validé, il est en lecture seule
+ * et affiche ses paiements.
+ */
 export function PagePiece({ type }: { type: TypePiece }) {
   const { id } = useParams();
   return <EditeurPiece key={id ?? "nouveau"} id={id} type={type} />;
@@ -64,6 +75,7 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
   const [succes, setSucces] = useState<string | null>((location.state as { succes?: string } | null)?.succes ?? null);
   const [envoi, setEnvoi] = useState(false);
   const [transformation, setTransformation] = useState<string | null>(null); // référence client saisie, null = fermé
+  const [confirmationValidation, setConfirmationValidation] = useState(false);
   const [focusApres, setFocusApres] = useState<{ cle: string; champ: "prix" | "designation" } | null>(null);
   const rechercheRef = useRef<HTMLInputElement>(null);
   const champsLignes = useRef(new Map<string, HTMLElement>());
@@ -77,6 +89,7 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
       dateValidite: p.dateValidite ? dateLocale(p.dateValidite) : "",
       conditionsPaiement: p.conditionsPaiement ?? "",
       notes: p.notes ?? "",
+      adresseLivraison: p.adresseLivraison ?? "",
     });
     setLignes(p.lignes.map(ligneDepuisApi));
     setModifie(false);
@@ -117,6 +130,8 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
   const totaux = useMemo(() => totauxSaisie(lignes), [lignes]);
   const modifiable = creation || (piece ? pieceModifiable(piece.statut) : false);
   const devis = type === "DEVIS";
+  const facturation = type === "FACTURE" || type === "AVOIR";
+  const feminin = type === "COMMANDE" || type === "FACTURE";
 
   const toucher = () => {
     setModifie(true);
@@ -164,13 +179,16 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
       notes: ouNull(entete.notes),
       lignes: lignes.map(ligneVersApi),
       ...(devis ? { dateValidite: entete.dateValidite || null } : {}),
+      // Laissée vide à la création, l'API reprend l'adresse du client.
+      ...(facturation ? { adresseLivraison: ouNull(entete.adresseLivraison) } : {}),
     };
     setEnvoi(true);
     try {
       if (creation) {
         const p = await api.creerPiece({ ...corps, type });
         setModifie(false);
-        navigate(`${CHEMIN_PIECE[type]}/${p.id}`, { replace: true, state: { succes: `${devis ? "Devis" : "Commande"} ${p.numero} créé${devis ? "" : "e"}.` } });
+        const message = facturation ? `Brouillon de ${type === "FACTURE" ? "facture" : "avoir"} créé (numéro provisoire ${p.numero}).` : `${NOM_PIECE[type]} ${p.numero} créé${feminin ? "e" : ""}.`;
+        navigate(`${CHEMIN_PIECE[type]}/${p.id}`, { replace: true, state: { succes: message } });
         return p;
       }
       const p = await api.modifierPiece(id, corps);
@@ -202,6 +220,11 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
       setTransformation(piece.referenceClient ?? entete.referenceClient ?? "");
       return;
     }
+    if (action.code === "valider") {
+      setErreur(null);
+      setConfirmationValidation(true);
+      return;
+    }
     if (action.confirmation && !window.confirm(action.confirmation)) return;
     if (!(await avantAction())) return;
     setEnvoi(true);
@@ -225,6 +248,43 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
     try {
       const cmd = await api.transformerDevis(piece.id, ouNull(transformation));
       navigate(`/commandes/${cmd.id}`, { state: { succes: `Commande ${cmd.numero} créée à partir du devis ${piece.numero}.` } });
+    } catch (e) {
+      setErreur(versErreur(e));
+      setEnvoi(false);
+    }
+  }
+
+  /** Valide la facture ou l'avoir : numéro définitif, puis plus aucune modification possible. */
+  async function valider() {
+    if (!piece) return;
+    if (!(await avantAction())) return;
+    setEnvoi(true);
+    setErreur(null);
+    try {
+      const p = await api.validerPiece(piece.id);
+      charger(p);
+      setConfirmationValidation(false);
+      setSucces(
+        p.type === "FACTURE"
+          ? `Facture ${p.numero} validée${p.dateEcheance ? `, échéance le ${dateCourte(p.dateEcheance)}` : ""}. Elle ne peut plus être modifiée.`
+          : `Avoir ${p.numero} validé. Il ne peut plus être modifié.`,
+      );
+    } catch (e) {
+      setErreur(versErreur(e));
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  /** Commande → brouillon de facture reprenant toutes ses lignes. */
+  async function facturer() {
+    if (!piece) return;
+    if (!(await avantAction())) return;
+    setEnvoi(true);
+    setErreur(null);
+    try {
+      const f = await api.facturerCommande(piece.id);
+      navigate(`/factures/${f.id}`, { state: { succes: `Brouillon de facture créé à partir de la commande ${piece.numero}. Vérifiez-le, puis cliquez sur « Valider la facture ».` } });
     } catch (e) {
       setErreur(versErreur(e));
       setEnvoi(false);
@@ -255,17 +315,19 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
   if (piece && piece.type !== type) return <Navigate to={`${CHEMIN_PIECE[piece.type]}/${piece.id}`} replace />;
 
   const actions = piece ? actionsDisponibles(piece.type, piece.statut) : [];
-  const titre = creation ? "Nouveau devis" : `${devis ? "Devis" : "Commande"} ${piece!.numero}`;
+  const titre = creation ? (type === "FACTURE" ? "Nouvelle facture" : "Nouveau devis") : `${NOM_PIECE[type]} ${piece!.numero}`;
+  const facturable = piece?.type === "COMMANDE" && commandeFacturable(piece.statut, piece.suites);
+  const echeancePrevue = facturation && type === "FACTURE" && (creation || piece?.statut === "BROUILLON") ? calculerEcheance(new Date(), entete.conditionsPaiement) : null;
 
   return (
     <section className="editeur-piece" onKeyDown={raccourcis}>
       <p className="fil">
-        <Link to={CHEMIN_PIECE[type]}>← {devis ? "Devis" : "Commandes"}</Link>
+        <Link to={CHEMIN_PIECE[type]}>← {NOM_LISTE[type]}</Link>
       </p>
       <div className="titre-page">
         <h1>
           {titre}
-          {piece && <BadgeStatut piece={piece} />}
+          {piece && (facturation ? <BadgeFacturation piece={piece} /> : <BadgeStatut piece={piece} />)}
           {modifie && <span className="badge neutre">Non enregistré</span>}
         </h1>
         {(piece || modifiable) && (
@@ -276,13 +338,18 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
               </button>
             )}
             {actions.map((a) => (
-              <button key={a.libelle} type="button" className={`bouton${a.code === "transformer" && !modifie ? " principal" : ""}${a.code === "statut" && a.statut === "ANNULEE" ? " danger" : ""}`} disabled={envoi} onClick={() => void executer(a)}>
+              <button key={a.libelle} type="button" className={`bouton${(a.code === "transformer" || a.code === "valider") && !modifie ? " principal" : ""}${a.code === "statut" && a.statut === "ANNULEE" ? " danger" : ""}`} disabled={envoi} onClick={() => void executer(a)}>
                 {a.libelle}
               </button>
             ))}
+            {facturable && (
+              <button type="button" className="bouton" disabled={envoi} onClick={() => void facturer()}>
+                Facturer
+              </button>
+            )}
             {piece && (
               <button type="button" className="bouton" disabled={envoi} onClick={() => void imprimer()}>
-                {devis ? "Imprimer / PDF" : "Imprimer"}
+                {devis || facturation ? "Imprimer / PDF" : "Imprimer"}
               </button>
             )}
           </div>
@@ -293,18 +360,67 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
         <p className="liens-pieces">
           {piece.origine && (
             <>
-              Issue du devis <Link to={`${CHEMIN_PIECE[piece.origine.type]}/${piece.origine.id}`}>{piece.origine.numero}</Link>.{" "}
+              {libelleOrigine(piece.type, piece.origine.type)} <Link to={`${CHEMIN_PIECE[piece.origine.type]}/${piece.origine.id}`}>{piece.origine.numero}</Link>.{" "}
             </>
           )}
           {piece.suites.map((s) => (
             <span key={s.id}>
-              Transformé en {s.type === "COMMANDE" ? "commande" : "devis"} <Link to={`${CHEMIN_PIECE[s.type]}/${s.id}`}>{s.numero}</Link> ({LIBELLES_STATUT[s.statut].toLowerCase()}).{" "}
+              {libelleSuite(piece.type, s.type)} <Link to={`${CHEMIN_PIECE[s.type]}/${s.id}`}>{s.numero}</Link> ({LIBELLES_STATUT[s.statut].toLowerCase()}).{" "}
             </span>
           ))}
         </p>
       )}
 
       {piece && piece.type === "COMMANDE" && <PreparationsCommande piece={piece} avantAction={avantAction} />}
+
+      {confirmationValidation && piece && (
+        <form
+          className="bloc confirmation-validation"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void valider();
+          }}
+        >
+          <h2>{type === "FACTURE" ? "Valider la facture" : "Valider l'avoir"}</h2>
+          <p className="alerte avertissement">
+            <strong>
+              {type === "FACTURE"
+                ? "Une fois validée, la facture ne pourra plus être modifiée ni supprimée. Numéro définitif attribué."
+                : "Une fois validé, l'avoir ne pourra plus être modifié ni supprimé. Numéro définitif attribué."}
+            </strong>{" "}
+            {type === "FACTURE" ? "Une erreur se corrigera ensuite par un avoir." : ""}
+          </p>
+          <dl className="lecture">
+            <div>
+              <dt>Client</dt>
+              <dd>{client?.raisonSociale ?? piece.clientNom}</dd>
+            </div>
+            <div>
+              <dt>Total TTC</dt>
+              <dd>
+                <strong>{euros(totaux.totalTTC)}</strong>
+              </dd>
+            </div>
+            {echeancePrevue && (
+              <div>
+                <dt>Échéance</dt>
+                <dd>
+                  {dateCourte(echeancePrevue.toISOString())} <span className="discret">({entete.conditionsPaiement || "30 jours par défaut"})</span>
+                </dd>
+              </div>
+            )}
+          </dl>
+          {modifie && <p className="discret">Vos modifications en cours seront enregistrées avant la validation.</p>}
+          <div className="actions pied">
+            <button type="submit" className="bouton principal" disabled={envoi} autoFocus>
+              {envoi ? "Validation…" : "Valider définitivement"}
+            </button>
+            <button type="button" className="bouton" onClick={() => setConfirmationValidation(false)}>
+              Annuler
+            </button>
+          </div>
+        </form>
+      )}
 
       {transformation !== null && (
         <form
@@ -347,9 +463,17 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
         <p className="alerte avertissement">
           {piece.statut === "ACCEPTE"
             ? "Ce devis a été accepté et transformé en commande : il ne se modifie plus."
-            : `Cette pièce est ${LIBELLES_STATUT[piece.statut].toLowerCase()} : elle ne se modifie plus.`}
+            : piece.statut === "VALIDEE"
+              ? piece.type === "FACTURE"
+                ? "Facture validée : elle ne se modifie plus et ne se supprime pas. Pour la corriger, faites un avoir."
+                : "Avoir validé : il ne se modifie plus et ne se supprime pas."
+              : facturation && piece.statut === "ANNULEE"
+                ? "Ce brouillon a été abandonné : il ne sera jamais validé."
+                : `Cette pièce est ${LIBELLES_STATUT[piece.statut].toLowerCase()} : elle ne se modifie plus.`}
         </p>
       )}
+
+      {piece && facturation && piece.statut === "VALIDEE" && <PaiementsPiece piece={piece} onMaj={charger} />}
 
       <form onSubmit={soumettre} className="formulaire">
         <fieldset disabled={!modifiable}>
@@ -383,9 +507,18 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
                   {(idc) => <input id={idc} type="date" value={entete.dateValidite} onChange={(e) => majEntete("dateValidite", e.target.value)} />}
                 </Champ>
               )}
-              <Champ libelle="Conditions de paiement" large={!devis}>
-                {(idc) => <input id={idc} value={entete.conditionsPaiement} maxLength={200} placeholder="Ex. 30 jours fin de mois" onChange={(e) => majEntete("conditionsPaiement", e.target.value)} />}
+              <Champ
+                libelle="Conditions de paiement"
+                large={!devis}
+                aide={echeancePrevue ? `Échéance si la facture est validée aujourd'hui : ${dateCourte(echeancePrevue.toISOString())}${entete.conditionsPaiement.trim() ? "" : " (30 jours par défaut)"}.` : null}
+              >
+                {(idc, idAide) => <input id={idc} value={entete.conditionsPaiement} maxLength={200} placeholder="Ex. 30 jours fin de mois" aria-describedby={idAide} onChange={(e) => majEntete("conditionsPaiement", e.target.value)} />}
               </Champ>
+              {facturation && (
+                <Champ libelle="Adresse de livraison" large aide={creation ? "Laissée vide : l'adresse du client sera reprise." : "Imprimée sur la facture (laisser vide si aucune livraison)."}>
+                  {(idc, idAide) => <textarea id={idc} rows={2} value={entete.adresseLivraison} maxLength={400} aria-describedby={idAide} onChange={(e) => majEntete("adresseLivraison", e.target.value)} />}
+                </Champ>
+              )}
             </div>
           ) : (
             <dl className="lecture">
@@ -399,6 +532,18 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
                 <dt>Date</dt>
                 <dd>{dateCourte(piece!.date)}</dd>
               </div>
+              {facturation && piece!.statut === "VALIDEE" && type === "FACTURE" && (
+                <div>
+                  <dt>Échéance</dt>
+                  <dd>{dateCourte(piece!.dateEcheance)}</dd>
+                </div>
+              )}
+              {facturation && piece!.categorieOperation && (
+                <div>
+                  <dt>Catégorie d'opération</dt>
+                  <dd>{LIBELLES_CATEGORIE[piece!.categorieOperation]}</dd>
+                </div>
+              )}
               {devis && (
                 <div>
                   <dt>Validité</dt>
@@ -417,6 +562,12 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
                 <dt>Conditions de paiement</dt>
                 <dd>{piece!.conditionsPaiement ?? "—"}</dd>
               </div>
+              {facturation && (
+                <div>
+                  <dt>Adresse de livraison</dt>
+                  <dd className="texte-multiligne">{piece!.adresseLivraison ?? "—"}</dd>
+                </div>
+              )}
             </dl>
           )}
         </fieldset>
@@ -481,7 +632,7 @@ function EditeurPiece({ id, type }: { id?: string; type: TypePiece }) {
         {modifiable && (
           <div className="actions pied barre-enregistrer">
             <button type="submit" className="bouton principal" disabled={envoi}>
-              {envoi ? "Enregistrement…" : creation ? "Enregistrer le devis" : "Enregistrer"}
+              {envoi ? "Enregistrement…" : creation ? (facturation ? "Enregistrer le brouillon" : "Enregistrer le devis") : "Enregistrer"}
             </button>
             <span className="discret">Ctrl+S pour enregistrer</span>
           </div>

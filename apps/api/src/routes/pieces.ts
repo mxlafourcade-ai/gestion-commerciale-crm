@@ -156,7 +156,7 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
         statut: extra.statut ?? (data.type === "COMMANDE" ? "EN_COURS" : "BROUILLON"),
         // Une facture ou un avoir reçoit son numéro définitif à la validation : en brouillon, numéro provisoire.
         numero: estFacturation(data.type) ? `PROV-${randomUUID().slice(0, 8).toUpperCase()}` : await prochainNumero(tx, data.type, date),
-        adresseLivraison: data.adresseLivraison ?? (estFacturation(data.type) ? [client.adresse, [client.codePostal, client.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null : null),
+        adresseLivraison: data.adresseLivraison !== undefined ? data.adresseLivraison : (estFacturation(data.type) ? [client.adresse, [client.codePostal, client.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null : null),
         date,
         dateValidite: data.type === "DEVIS" ? (data.dateValidite ?? new Date(date.getTime() + 30 * 86400_000)) : null,
         conditionsPaiement: data.conditionsPaiement ?? client.conditionsPaiement,

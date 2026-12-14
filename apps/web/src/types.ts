@@ -215,10 +215,13 @@ export interface LienFournisseurSaisi {
   principal: boolean;
 }
 
-// --- Pièces de vente (devis, commandes) ---
+// --- Pièces de vente (devis, commandes, factures, avoirs) ---
 
-export type TypePiece = "DEVIS" | "COMMANDE";
-export type StatutPiece = "BROUILLON" | "ENVOYE" | "ACCEPTE" | "REFUSE" | "EN_COURS" | "PREPAREE" | "LIVREE" | "ANNULEE";
+export type TypePiece = "DEVIS" | "COMMANDE" | "FACTURE" | "AVOIR";
+export type StatutPiece = "BROUILLON" | "ENVOYE" | "ACCEPTE" | "REFUSE" | "EN_COURS" | "PREPAREE" | "LIVREE" | "ANNULEE" | "VALIDEE";
+/** État de paiement d'une facture ou d'un avoir validé (calculé par l'API). */
+export type EtatPaiement = "NON_PAYEE" | "PARTIELLE" | "PAYEE";
+export type CategorieOperation = "BIENS" | "SERVICES" | "MIXTE";
 
 /** Ligne envoyée à l'API (POST / PUT /api/pieces). */
 export interface LignePieceSaisie {
@@ -253,6 +256,11 @@ export interface PieceResume {
   objet: string | null;
   totalHT: number;
   totalTTC: number;
+  /** Factures et avoirs. */
+  dateEcheance?: string | null;
+  /** Factures et avoirs validés uniquement. */
+  solde?: number;
+  etatPaiement?: EtatPaiement;
 }
 
 export interface Emetteur {
@@ -284,6 +292,65 @@ export interface Piece extends PieceResume {
   totalEco: number;
   marge: { montant: number; tauxMarque: number | null; lignesSansPrixAchat: number };
   emetteur?: Emetteur | null;
+  // Factures et avoirs
+  dateValidation?: string | null;
+  categorieOperation?: CategorieOperation | null;
+  adresseLivraison?: string | null;
+  empreinte?: string | null;
+  affectations?: AffectationPiece[];
+}
+
+export type SensReglement = "ENCAISSEMENT" | "REMBOURSEMENT" | "COMPENSATION";
+export type ModeReglement = "VIREMENT" | "CHEQUE" | "CARTE" | "ESPECES" | "PRELEVEMENT" | "COMPENSATION";
+
+/** Part d'un règlement affectée à une facture ou à un avoir (GET /api/pieces/:id). */
+export interface AffectationPiece {
+  id: string;
+  reglementId: string;
+  pieceId: string;
+  montant: number;
+  reglement: { id: string; date: string; sens: SensReglement; mode: ModeReglement; reference: string | null };
+}
+
+/** Règlement (GET /api/reglements). */
+export interface Reglement {
+  id: string;
+  date: string;
+  sens: SensReglement;
+  mode: ModeReglement;
+  montant: number;
+  clientId: string;
+  reference: string | null;
+  commentaire: string | null;
+  createdAt: string;
+  client: { code: string; raisonSociale: string };
+  affectations: { id: string; pieceId: string; montant: number; piece: { id: string; numero: string; type: TypePiece } }[];
+}
+
+export interface ReglementSaisi {
+  sens: "ENCAISSEMENT" | "REMBOURSEMENT";
+  mode: Exclude<ModeReglement, "COMPENSATION">;
+  date: string;
+  montant: number;
+  clientId: string;
+  reference?: string | null;
+  commentaire?: string | null;
+  affectations: { pieceId: string; montant: number }[];
+}
+
+export interface ControleFacturation {
+  integre: boolean;
+  pieces: number;
+  premiereAnomalie?: string;
+}
+
+export interface SocieteSaisie {
+  raisonSociale: string;
+  siren: string | null;
+  tvaIntracom: string | null;
+  adresse: string | null;
+  codePostal: string | null;
+  ville: string | null;
 }
 
 /** En-tête accepté par POST /api/pieces (et partiellement par PUT). */
@@ -295,6 +362,8 @@ export interface PieceSaisie {
   dateValidite?: string | null;
   conditionsPaiement: string | null;
   notes: string | null;
+  /** Factures et avoirs. */
+  adresseLivraison?: string | null;
   lignes: LignePieceSaisie[];
 }
 
