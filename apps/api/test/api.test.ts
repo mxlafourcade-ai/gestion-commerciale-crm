@@ -18,7 +18,7 @@ function multipart(buffer: Buffer) {
 }
 
 beforeAll(async () => {
-  await prisma.$executeRawUnsafe(`TRUNCATE "ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE "LignePiece","PieceVente","Compteur","ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);
   await app.ready();
 });
 afterAll(async () => {

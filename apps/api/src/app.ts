@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { routesClients } from "./routes/clients.js";
 import { routesArticles } from "./routes/articles.js";
+import { routesPieces } from "./routes/pieces.js";
 import { fournisseurParDefaut, type FournisseurIA } from "./ia/propositionArticle.js";
 
 export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA } = {}) {
@@ -33,6 +34,7 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   });
   app.get("/api/sante", async () => ({ ok: true }));
   app.register(async (scope) => routesClients(scope, prisma));
+  app.register(async (scope) => routesPieces(scope, prisma));
   app.register(async (scope) => routesArticles(scope, prisma, options.ia ?? fournisseurParDefaut()));
   return app;
 }

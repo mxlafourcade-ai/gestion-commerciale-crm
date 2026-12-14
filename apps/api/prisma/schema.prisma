@@ -51,6 +51,7 @@ model Tiers {
   updatedAt           DateTime  @updatedAt
   contacts            Contact[]
   articlesFournis     ArticleFournisseur[]
+  pieces              PieceVente[]
 
   @@unique([societeId, code])
   @@unique([societeId, siren])
@@ -133,6 +134,7 @@ model Article {
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
   fournisseurs        ArticleFournisseur[]
+  lignesPieces        LignePiece[]
 }
 
 // Un article peut être acheté chez plusieurs fournisseurs (Dell, LDLC, Amazon…).
@@ -149,4 +151,84 @@ model ArticleFournisseur {
   createdAt            DateTime @default(now())
 
   @@unique([articleId, fournisseurId])
+}
+
+// ---------- Pièces de vente (devis, commandes ; puis livraisons, factures, avoirs) ----------
+
+enum TypePiece {
+  DEVIS
+  COMMANDE
+}
+
+enum StatutPiece {
+  BROUILLON   // devis en cours de rédaction
+  ENVOYE      // devis transmis au client
+  ACCEPTE     // devis accepté (transformé en commande)
+  REFUSE
+  EN_COURS    // commande à préparer
+  PREPAREE
+  LIVREE
+  ANNULEE
+}
+
+enum TypeLigne {
+  ARTICLE
+  TEXTE       // ligne de commentaire, sans montant
+}
+
+// Compteur de numérotation par type de pièce et par année, sans trou (verrou de ligne).
+model Compteur {
+  cle    String @id // ex. « DEVIS-2026 »
+  valeur Int    @default(0)
+}
+
+model PieceVente {
+  id              String      @id @default(uuid())
+  type            TypePiece
+  numero          String      @unique
+  statut          StatutPiece
+  date            DateTime    @default(now())
+  dateValidite    DateTime?
+  clientId        String
+  client          Tiers       @relation(fields: [clientId], references: [id])
+  // Coordonnées du client figées à la création : la pièce ne change pas si la fiche client change.
+  clientNom       String
+  clientAdresse   String?
+  clientCodePostal String?
+  clientVille     String?
+  clientSiren     String?
+  clientTva       String?
+  objet           String?
+  referenceClient String?     // n° de commande ou référence donnée par le client
+  conditionsPaiement String?
+  notes           String?     // texte imprimé en bas de pièce
+  totalHT         Decimal     @default(0) @db.Decimal(14, 2)
+  totalTVA        Decimal     @default(0) @db.Decimal(14, 2)
+  totalTTC        Decimal     @default(0) @db.Decimal(14, 2)
+  origineId       String?
+  origine         PieceVente? @relation("Transformation", fields: [origineId], references: [id])
+  suites          PieceVente[] @relation("Transformation")
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  lignes          LignePiece[]
+}
+
+model LignePiece {
+  id                 String     @id @default(uuid())
+  pieceId            String
+  piece              PieceVente @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  ordre              Int
+  type               TypeLigne  @default(ARTICLE)
+  articleId          String?
+  article            Article?   @relation(fields: [articleId], references: [id])
+  code               String?
+  designation        String
+  quantite           Decimal    @default(1) @db.Decimal(12, 3)
+  unite              String?
+  prixUnitaireHT     Decimal    @default(0) @db.Decimal(12, 4)
+  remisePct          Decimal    @default(0) @db.Decimal(5, 2)
+  tauxTva            Decimal    @default(20) @db.Decimal(5, 2)
+  ecoParticipationHT Decimal    @default(0) @db.Decimal(10, 2) // par unité
+  prixAchatHT        Decimal?   @db.Decimal(12, 4)             // pour la marge, jamais imprimé
+  montantHT          Decimal    @default(0) @db.Decimal(14, 2) // quantité × prix remisé + éco-participation
 }
