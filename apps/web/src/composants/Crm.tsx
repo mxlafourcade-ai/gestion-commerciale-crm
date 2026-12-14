@@ -35,6 +35,7 @@ export function OngletsCrm() {
         Tableau de bord
       </NavLink>
       <NavLink to="/crm/opportunites">Opportunités</NavLink>
+      <NavLink to="/crm/agenda">Agenda Outlook</NavLink>
     </nav>
   );
 }

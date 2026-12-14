@@ -678,6 +678,10 @@ export interface Activite {
   contact?: { id: string; nom: string } | null;
   responsable?: { id?: string; nom: string } | null;
   session?: { id: string; statut: StatutSessionRdv } | null;
+  /** Événement de l'agenda Outlook du responsable (RDV placé ou importé). */
+  outlookEventId?: string | null;
+  /** Lien de la réunion Teams (sert à récupérer la transcription). */
+  teamsJoinUrl?: string | null;
 }
 
 /** Corps accepté par POST /api/activites (et partiellement par PUT). */
@@ -693,6 +697,8 @@ export interface ActiviteSaisie {
   lieu: string | null;
   compteRendu: string | null;
   faite: boolean;
+  outlookEventId?: string | null;
+  teamsJoinUrl?: string | null;
 }
 
 export interface EtapePipeline {
@@ -788,4 +794,28 @@ export interface SessionRdv {
   activite: Activite;
   propositions: PropositionRdv[];
   mentionIA: string;
+  /** Enregistrement audio déposé, en attente de transcription (supprimé à l'analyse, ou au bout de 72 h). */
+  audioFichier?: string | null;
+  audioDeposeLe?: string | null;
+  audioPurgeLe?: string | null;
+}
+
+/** Liaison Microsoft 365 de l'utilisateur connecté. */
+export interface EtatMicrosoft {
+  configure: boolean;
+  compte: { email: string; relieLe: string } | null;
+}
+
+/** Événement de l'agenda Outlook (GET /api/microsoft/agenda). */
+export interface EvenementOutlook {
+  id: string;
+  objet: string | null;
+  debut: string;
+  fin: string;
+  lieu: string | null;
+  teamsJoinUrl: string | null;
+  participants: { nom: string; email: string }[];
+  lienOutlook: string | null;
+  /** Activité déjà créée depuis cet événement. */
+  activiteId: string | null;
 }

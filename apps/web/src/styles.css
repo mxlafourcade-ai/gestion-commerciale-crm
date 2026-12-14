@@ -647,3 +647,64 @@ blockquote.petit-extrait { font-size: 0.85rem; margin: 0.25rem 0 0; }
   .taches-suivi li { grid-template-columns: auto minmax(0, 1fr); }
 }
 .liste-activites .bouton { white-space: nowrap; flex: none; }
+
+/* Enregistrement sur place, Teams et Microsoft 365 */
+.choix-carte.inactif { opacity: 0.55; cursor: not-allowed; }
+.choix-carte small { font-size: 0.82rem; }
+.bouton.grand { min-height: 3rem; padding: 0.6rem 1.4rem; font-size: 1.05rem; font-weight: 600; }
+.enregistrement-rdv { margin-bottom: 1rem; }
+.rappel-accord { margin: 0 0 0.85rem; padding: 0.5rem 0.75rem; border-radius: var(--rayon); background: var(--vert-fond); color: var(--vert); border: 1px solid #b9dfc6; }
+.commandes-enregistrement { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin: 0.5rem 0; }
+.commandes-enregistrement + .aide { display: block; }
+.pastille-rec { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4); vertical-align: -0.05rem; }
+.enregistreur { border: 2px solid var(--rouge); border-radius: var(--rayon); padding: 0.85rem 1rem; background: var(--rouge-fond); }
+.enregistreur.en-pause { border-color: var(--orange); background: var(--orange-fond); }
+.enregistreur-etat { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.voyant { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--discret); flex: none; }
+.voyant.actif { background: var(--rouge); animation: clignote 1.2s ease-in-out infinite; }
+@keyframes clignote { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .voyant.actif { animation: none; } }
+.chrono { margin-left: auto; font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.vumetre { height: 0.9rem; margin: 0.6rem 0; border-radius: 999px; background: #fff; border: 1px solid var(--bord); overflow: hidden; }
+.vumetre span { display: block; height: 100%; background: linear-gradient(90deg, var(--vert) 0%, var(--vert) 65%, #c98a00 85%, var(--rouge) 100%); transition: width 0.12s linear; }
+.depot-audio { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.75rem 0; }
+.depot-audio progress { width: 100%; height: 1rem; accent-color: var(--accent); }
+.en-attente p + p { margin-top: 0.35rem; }
+.audio-depose .alerte { margin-top: 0; }
+.recuperation-teams { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; max-width: 46rem; }
+.bloc-outlook h2 { margin-bottom: 0.4rem; }
+.cases-outlook { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.5rem 0 0.75rem; }
+.cases-outlook label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.15rem; }
+.cases-outlook label.inactif { color: var(--discret); }
+.liens-outlook { margin: 0.85rem 0 0; display: grid; gap: 0.6rem; }
+.liens-outlook dt { font-size: 0.85rem; color: var(--discret); }
+.liens-outlook dd { margin: 0.15rem 0 0; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.lien-long { word-break: break-all; font-size: 0.9rem; max-width: 40rem; }
+.compte-relie { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.liste-puces { margin: 0 0 0.75rem; padding-left: 1.2rem; }
+.liste-puces li { margin-bottom: 0.35rem; }
+.jour-agenda h2 { font-size: 1rem; margin: 1.25rem 0 0.4rem; }
+.jour-agenda h2::first-letter { text-transform: uppercase; }
+.evenements-agenda { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--bord); border-radius: var(--rayon); }
+.evenement-agenda { padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--bord); }
+.evenement-agenda:last-child { border-bottom: 0; }
+.evenement-agenda.importe { background: #fafbfc; }
+.evenement-entete { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: start; }
+.evenement-heure { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.evenement-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.lien-outlook { font-size: 0.88rem; }
+.import-evenement { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--accent); border-radius: var(--rayon); background: #f7faff; }
+.proposition-client { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; background: var(--vert-fond); border-radius: var(--rayon); }
+@media (max-width: 640px) {
+  .commandes-enregistrement .bouton { flex: 1 1 100%; }
+  .chrono { font-size: 2.2rem; }
+  .evenement-entete { grid-template-columns: 3.8rem minmax(0, 1fr); }
+  .evenement-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .choix-mode .choix-carte { flex-basis: 100%; }
+}
+/* Téléphone : le menu principal passe sous la marque, en bande défilante, pour que la page tienne dans l'écran. */
+@media (max-width: 640px) {
+  .entete { flex-wrap: wrap; row-gap: 0.4rem; }
+  .entete nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; gap: 0.9rem; padding-bottom: 0.15rem; }
+  .entete nav a { white-space: nowrap; }
+}

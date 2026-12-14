@@ -126,18 +126,31 @@ export class ServiceMicrosoft {
     return init.texte ? r.text() : r.json();
   }
 
-  /** Crée (ou met à jour) l'événement Outlook d'un RDV ; avec Teams, renvoie le lien de la réunion. */
+  /**
+   * Crée (ou met à jour) l'événement Outlook d'un RDV ; avec Teams, renvoie le lien de la réunion.
+   * En mise à jour, la description et les participants déjà présents dans Outlook sont conservés
+   * (les participants demandés sont ajoutés) : sinon Outlook retirerait les invités et leur enverrait une annulation.
+   */
   async enregistrerEvenement(utilisateurId: string, e: EvenementOutlook, eventId?: string | null) {
     const fin = new Date(e.debut.getTime() + e.dureeMinutes * 60_000);
+    const invites = (liste: { nom: string; email: string }[]) => liste.map((p) => ({ emailAddress: { address: p.email, name: p.nom }, type: "required" }));
     const corps: Record<string, unknown> = {
       subject: e.objet,
       start: { dateTime: e.debut.toISOString().replace("Z", ""), timeZone: "UTC" },
       end: { dateTime: fin.toISOString().replace("Z", ""), timeZone: "UTC" },
-      body: { contentType: "text", content: e.description ?? "" },
-      attendees: e.participants.map((p) => ({ emailAddress: { address: p.email, name: p.nom }, type: "required" })),
       ...(e.lieu && !e.teams ? { location: { displayName: e.lieu } } : {}),
       ...(e.teams ? { isOnlineMeeting: true, onlineMeetingProvider: "teamsForBusiness" } : {}),
     };
+    if (!eventId) {
+      corps.body = { contentType: "text", content: e.description ?? "" };
+      corps.attendees = invites(e.participants);
+    } else if (e.participants.length) {
+      type Invite = { emailAddress?: { address?: string; name?: string }; type?: string };
+      const actuel = (await this.appel(utilisateurId, `/me/events/${encodeURIComponent(eventId)}?$select=attendees`)) as { attendees?: Invite[] };
+      const deja = actuel.attendees ?? [];
+      const nouveaux = e.participants.filter((p) => !deja.some((d) => d.emailAddress?.address?.toLowerCase() === p.email.toLowerCase()));
+      if (nouveaux.length) corps.attendees = [...deja, ...invites(nouveaux)];
+    }
     const ev = (await this.appel(utilisateurId, eventId ? `/me/events/${encodeURIComponent(eventId)}` : "/me/events", { method: eventId ? "PATCH" : "POST", body: corps })) as { id: string; webLink?: string; onlineMeeting?: { joinUrl?: string } | null };
     return { eventId: ev.id, lienOutlook: ev.webLink ?? null, teamsJoinUrl: ev.onlineMeeting?.joinUrl ?? null };
   }

@@ -7,6 +7,7 @@ import { Champ } from "../../composants/Champ";
 import { ChoixClient, type ClientChoisi } from "../../composants/ChoixClient";
 import { lienActivite, lienRdv, useCollegues } from "../../composants/Crm";
 import { usePeut, useSession } from "../../composants/Session";
+import { OutlookActivite } from "./OutlookActivite";
 import { champsModifies, depuisSaisieDateHeure, LIBELLES_ETAPE, LIBELLES_TYPE_ACTIVITE, prochaineHeurePleine, TYPES_ACTIVITE, versSaisieDateHeure } from "../../utils/crm";
 
 interface Formulaire {
@@ -197,6 +198,7 @@ function FormulaireActivite({ id }: { id?: string }) {
       </section>
     );
 
+  const modificationsEnCours = !!activite && Object.keys(champsModifies(versApi(depuisActivite(activite)) as unknown as Record<string, unknown>, versApi(form) as unknown as Record<string, unknown>)).length > 0;
   const lienRetour = retour ?? (form.opportuniteId ? `/crm/opportunites/${form.opportuniteId}` : form.tiersId ? `/clients/${form.tiersId}/suivi` : "/crm");
   const rdv = form.type === "RDV";
 
@@ -347,6 +349,19 @@ function FormulaireActivite({ id }: { id?: string }) {
           </Link>
         </div>
       </form>
+
+      {activite && peutVendre && (activite.type === "RDV" || activite.type === "APPEL") && (
+        <OutlookActivite
+          key={activite.id}
+          activite={activite}
+          contacts={contacts}
+          modificationsEnCours={modificationsEnCours}
+          onMaj={(a) => {
+            setActivite(a);
+            setForm(depuisActivite(a));
+          }}
+        />
+      )}
     </section>
   );
 }

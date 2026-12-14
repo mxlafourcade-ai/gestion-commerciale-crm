@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { useSession } from "./Session";
 
-/** Nom de l'utilisateur connecté dans l'en-tête : administration (si droit), « Changer mon mot de passe » et « Déconnexion ». */
+/** Nom de l'utilisateur connecté dans l'en-tête : administration (si droit), Microsoft 365, « Changer mon mot de passe » et « Déconnexion ». */
 export function MenuUtilisateur() {
   const { utilisateur, roles, deconnecter, peut } = useSession();
   const menu = useRef<HTMLDetailsElement>(null);
@@ -39,6 +39,7 @@ export function MenuUtilisateur() {
             <hr />
           </>
         )}
+        <Link to="/parametres/microsoft">Microsoft 365 (Outlook, Teams)</Link>
         <Link to="/mon-mot-de-passe">Changer mon mot de passe</Link>
         <button type="button" className="lien" onClick={() => void deconnecter()}>
           Déconnexion

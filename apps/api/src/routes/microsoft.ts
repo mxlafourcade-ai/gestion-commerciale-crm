@@ -95,7 +95,9 @@ export function routesMicrosoft(app: FastifyInstance, prisma: PrismaClient, ms: 
     if (!a || !["RDV", "APPEL"].includes(a.type)) throw erreur(404, "Rendez-vous introuvable.");
     return avecMicrosoft(reply, async () => {
       const participants = inviterContact && a.contact?.email ? [{ nom: a.contact.nom, email: a.contact.email }] : [];
-      const r = await ms.enregistrerEvenement(moi().id, { objet: `${a.objet} — ${a.tiers.raisonSociale}`, debut: a.date, dureeMinutes: a.dureeMinutes ?? 60, lieu: a.lieu, description: a.compteRendu, teams, participants }, a.outlookEventId);
+      // Le compte rendu est une note interne : il ne part pas dans l'invitation envoyée au client.
+      const description = participants.length ? null : a.compteRendu;
+      const r = await ms.enregistrerEvenement(moi().id, { objet: `${a.objet} — ${a.tiers.raisonSociale}`, debut: a.date, dureeMinutes: a.dureeMinutes ?? 60, lieu: a.lieu, description, teams, participants }, a.outlookEventId);
       const maj = await prisma.$transaction(async (tx) => {
         const maj = await tx.activite.update({ where: { id: aid }, data: { outlookEventId: r.eventId, ...(r.teamsJoinUrl ? { teamsJoinUrl: r.teamsJoinUrl, lieu: "Teams" } : {}) } });
         await journaliser(tx, { utilisateur, action: "agenda_outlook", objet: "Activite", objetId: aid, apres: { outlookEventId: r.eventId, teams: !!r.teamsJoinUrl, invites: participants.length } });

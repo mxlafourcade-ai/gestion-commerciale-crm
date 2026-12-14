@@ -37,6 +37,9 @@ describe("droits", () => {
     expect(droitPourPage("/stock")).toBeNull();
     expect(droitPourPage("/stock/series")).toBeNull();
     expect(droitPourPage("/factures/abc")).toBeNull();
+    // Chacun relie son propre compte Microsoft 365 et consulte son agenda
+    expect(droitPourPage("/parametres/microsoft")).toBeNull();
+    expect(droitPourPage("/crm/agenda")).toBeNull();
   });
 
   it("le rôle pré-coche ses droits dans l'ordre d'affichage", () => {

@@ -20,6 +20,8 @@ import type {
   ControleFacturation,
   Emetteur,
   EtatAuth,
+  EtatMicrosoft,
+  EvenementOutlook,
   ClientSaisi,
   Depot,
   Famille,
@@ -52,6 +54,7 @@ import type {
   UtilisateurSaisi,
 } from "./types";
 import { nomFichierTelecharge } from "./utils/comptabilite";
+import { extensionAudio } from "./utils/audio";
 
 /** Erreur renvoyée par l'API, avec le message destiné à l'utilisateur. */
 export class ErreurApi extends Error {
@@ -166,6 +169,9 @@ const LIBELLES: Record<string, string> = {
   synthese: "Synthèse",
   taches: "Tâches",
   creerDevis: "Créer le devis",
+  lienTeams: "Lien de la réunion Teams",
+  outlookEventId: "Événement Outlook",
+  teamsJoinUrl: "Lien Teams",
 };
 
 /**
@@ -524,7 +530,68 @@ export const api = {
 
   validerRdv: (id: string, data: { synthese?: unknown; creerDevis: boolean; taches: { objet: string; date: string }[] }) =>
     requete<SessionRdv>(`/api/rdv/${encodeURIComponent(id)}/valider`, enJson("POST", data)),
+
+  /** Dépose l'enregistrement audio du rendez-vous (champ « audio »), avec la progression de l'envoi. */
+  deposerAudioRdv: (id: string, audio: Blob, onProgression?: (fraction: number) => void) =>
+    envoyerAvecProgression(`/api/rdv/${encodeURIComponent(id)}/audio`, "audio", audio, `rdv.${extensionAudio(audio.type)}`, onProgression),
+
+  transcrireRdv: (id: string) => requete<{ texte: string; service: string }>(`/api/rdv/${encodeURIComponent(id)}/transcrire`, enJson("POST", {})),
+
+  supprimerAudioRdv: (id: string) => requete<null>(`/api/rdv/${encodeURIComponent(id)}/audio`, { method: "DELETE" }),
+
+  /** Transcription de la réunion Teams du RDV (lien enregistré sur l'activité, ou collé par l'utilisateur). */
+  transcriptionTeams: (id: string, lienTeams?: string) =>
+    requete<{ texte: string }>(`/api/rdv/${encodeURIComponent(id)}/transcription-teams`, enJson("POST", lienTeams ? { lienTeams } : {})),
+
+  // --- Microsoft 365 ---
+
+  etatMicrosoft: (signal?: AbortSignal) => requete<EtatMicrosoft>("/api/microsoft/etat", { signal }),
+
+  delierMicrosoft: () => requete<null>("/api/microsoft/deconnexion", { method: "POST" }),
+
+  agendaOutlook: (du: string, au: string, signal?: AbortSignal) =>
+    requete<EvenementOutlook[]>(`/api/microsoft/agenda?du=${encodeURIComponent(du)}&au=${encodeURIComponent(au)}`, { signal }),
+
+  mettreDansOutlook: (activiteId: string, data: { teams: boolean; inviterContact: boolean }) =>
+    requete<Activite & { lienOutlook: string | null }>(`/api/activites/${encodeURIComponent(activiteId)}/outlook`, enJson("POST", data)),
+
+  lireActivite: (id: string, signal?: AbortSignal) => requete<Activite>(`/api/activites/${encodeURIComponent(id)}`, { signal }),
 };
+
+/**
+ * Envoi d'un fichier en multipart avec XMLHttpRequest (fetch ne donne pas la progression de l'envoi).
+ * Rejette avec une ErreurApi de statut 0 si le réseau est absent.
+ */
+function envoyerAvecProgression(url: string, champ: string, contenu: Blob, nomFichier: string, onProgression?: (fraction: number) => void): Promise<void> {
+  return new Promise((resoudre, rejeter) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgression?.(e.loaded / e.total);
+    };
+    xhr.onerror = () => rejeter(new ErreurApi("Serveur injoignable. Vérifiez votre connexion et réessayez.", 0));
+    xhr.ontimeout = xhr.onerror;
+    xhr.onabort = () => rejeter(new ErreurApi("Envoi interrompu.", 0));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgression?.(1);
+        return resoudre();
+      }
+      let message = `Erreur ${xhr.status}.`;
+      try {
+        message = (JSON.parse(xhr.responseText) as { message?: string }).message ?? message;
+      } catch {
+        /* corps non JSON (proxy) */
+      }
+      if (xhr.status === 413) message = "Enregistrement trop volumineux pour le serveur.";
+      signalerSessionExpiree(url, xhr.status);
+      rejeter(new ErreurApi(message, xhr.status));
+    };
+    const form = new FormData();
+    form.append(champ, contenu, nomFichier);
+    xhr.send(form);
+  });
+}
 
 export function messageErreur(e: unknown): string {
   if (e instanceof ErreurApi) return e.message;

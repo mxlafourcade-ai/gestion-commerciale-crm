@@ -7,6 +7,9 @@ import { Champ } from "../../composants/Champ";
 import { RechercheCatalogue } from "../../composants/RechercheCatalogue";
 import { dateHeureCourte, lienActivite } from "../../composants/Crm";
 import { usePeut } from "../../composants/Session";
+import { fileAudio } from "../../composants/EnvoiAudio";
+import { EnregistrementRdv } from "./EnregistrementRdv";
+import { RecuperationTeams } from "./TranscriptionTeams";
 import { euros } from "../../utils/prix";
 import {
   editionVersSynthese,
@@ -287,12 +290,20 @@ function EtapeConsentement(props: { activite: Activite; societe: string | null; 
 
 // ---------- 2. Texte ----------
 
-type Mode = "fichier" | "coller" | "notes";
+type Mode = "fichier" | "enregistrement" | "coller" | "notes";
 
 function EtapeTexte(props: { session: SessionRdv; onAnalyse: (s: SessionRdv) => void; onAnnuler?: () => void }) {
   const refus = props.session.consentement === "REFUS";
   const sourcePrecedente = props.session.source;
-  const [mode, setMode] = useState<Mode>(refus || sourcePrecedente === "NOTES_COMMERCIAL" ? "notes" : sourcePrecedente === "TRANSCRIPTION_AUTRE" ? "coller" : "fichier");
+  const [mode, setMode] = useState<Mode>(
+    refus || sourcePrecedente === "NOTES_COMMERCIAL"
+      ? "notes"
+      : props.session.audioFichier
+        ? "enregistrement"
+        : sourcePrecedente === "TRANSCRIPTION_AUTRE"
+          ? "coller"
+          : "fichier",
+  );
   const [texte, setTexte] = useState(props.session.transcription ?? "");
   const [fichier, setFichier] = useState<{ nom: string; source: SourceRdv } | null>(
     sourcePrecedente === "TRANSCRIPTION_TEAMS" && props.session.transcription ? { nom: "transcription déjà importée", source: "TRANSCRIPTION_TEAMS" } : null,
@@ -302,6 +313,19 @@ function EtapeTexte(props: { session: SessionRdv; onAnalyse: (s: SessionRdv) => 
   const [secondes, setSecondes] = useState(0);
   const [erreur, setErreur] = useState<ErreurAffichee | null>(null);
   const [erreurIA, setErreurIA] = useState<{ statut: number; message: string } | null>(null);
+  /** Enregistrement, envoi, transcription ou récupération Teams en cours : on ne change pas de mode et on n'analyse pas. */
+  const [occupe, setOccupe] = useState(false);
+
+  // Un enregistrement resté sur cet appareil (envoi en attente) : on ouvre directement l'enregistrement.
+  useEffect(() => {
+    if (refus || props.session.transcription) return;
+    fileAudio()
+      .infos(props.session.id)
+      .then((i) => {
+        if (i) setMode("enregistrement");
+      })
+      .catch(() => undefined);
+  }, [props.session.id, props.session.transcription, refus]);
 
   useEffect(() => {
     if (!analyse) return;
@@ -310,7 +334,8 @@ function EtapeTexte(props: { session: SessionRdv; onAnalyse: (s: SessionRdv) => 
     return () => clearInterval(t);
   }, [analyse]);
 
-  const source: SourceRdv = mode === "notes" ? "NOTES_COMMERCIAL" : mode === "coller" ? "TRANSCRIPTION_AUTRE" : (fichier?.source ?? "TRANSCRIPTION_TEAMS");
+  const source: SourceRdv =
+    mode === "notes" ? "NOTES_COMMERCIAL" : mode === "coller" || mode === "enregistrement" ? "TRANSCRIPTION_AUTRE" : (fichier?.source ?? "TRANSCRIPTION_TEAMS");
 
   async function lireFichier(f: File | undefined) {
     if (!f) return;
@@ -363,14 +388,18 @@ function EtapeTexte(props: { session: SessionRdv; onAnalyse: (s: SessionRdv) => 
           <div className="choix-mode" role="radiogroup" aria-label="Origine du texte">
             {(
               [
-                ["fichier", "Importer la transcription Teams (.vtt)"],
-                ["coller", "Coller un texte"],
-                ["notes", "Saisir mes notes"],
-              ] as [Mode, string][]
-            ).map(([m, libelle]) => (
-              <label key={m} className={`choix-carte${mode === m ? " choisi" : ""}`}>
-                <input type="radio" name="mode" checked={mode === m} onChange={() => changerMode(m)} />
-                <strong>{libelle}</strong>
+                ["fichier", "Transcription Teams", "Réunion Teams transcrite"],
+                ["enregistrement", "Enregistrer sur place", "Le micro de ce téléphone ou de cet ordinateur"],
+                ["coller", "Coller un texte", null],
+                ["notes", "Saisir mes notes", null],
+              ] as [Mode, string, string | null][]
+            ).map(([m, libelle, aide]) => (
+              <label key={m} className={`choix-carte${mode === m ? " choisi" : ""}${occupe && mode !== m ? " inactif" : ""}`}>
+                <input type="radio" name="mode" checked={mode === m} onChange={() => changerMode(m)} disabled={occupe && mode !== m} />
+                <span>
+                  <strong>{libelle}</strong>
+                  {aide && <small className="discret">{aide}</small>}
+                </span>
               </label>
             ))}
           </div>
@@ -378,9 +407,34 @@ function EtapeTexte(props: { session: SessionRdv; onAnalyse: (s: SessionRdv) => 
       )}
 
       {mode === "fichier" && !refus && (
+        <RecuperationTeams
+          session={props.session}
+          desactive={analyse || lecture}
+          onOccupe={setOccupe}
+          onTexte={(t) => {
+            setErreur(null);
+            setTexte(t);
+            setFichier({ nom: "Transcription récupérée dans Teams", source: "TRANSCRIPTION_TEAMS" });
+          }}
+        />
+      )}
+
+      {mode === "enregistrement" && !refus && (
+        <EnregistrementRdv
+          session={props.session}
+          desactive={analyse}
+          onOccupe={setOccupe}
+          onTexte={(t) => {
+            setErreur(null);
+            setTexte(t);
+          }}
+        />
+      )}
+
+      {mode === "fichier" && !refus && (
         <div className="import-vtt">
           <p className="aide-teams">
-            <strong>Où trouver le fichier ?</strong> Dans Teams, ouvrez la réunion &gt; <em>Transcription</em> &gt; <em>Télécharger</em> &gt; <em>.vtt</em>.
+            <strong>Ou importez le fichier :</strong> dans Teams, ouvrez la réunion &gt; <em>Transcription</em> &gt; <em>Télécharger</em> &gt; <em>.vtt</em>.
           </p>
           <label className="bouton fichier">
             {lecture ? "Lecture du fichier…" : "Choisir le fichier .vtt"}
@@ -388,7 +442,7 @@ function EtapeTexte(props: { session: SessionRdv; onAnalyse: (s: SessionRdv) => 
               type="file"
               accept=".vtt,.txt,text/vtt,text/plain"
               aria-label="Fichier de transcription (.vtt ou .txt)"
-              disabled={lecture || analyse}
+              disabled={lecture || analyse || occupe}
               onChange={(e) => {
                 void lireFichier(e.target.files?.[0]);
                 e.target.value = "";
@@ -399,9 +453,17 @@ function EtapeTexte(props: { session: SessionRdv; onAnalyse: (s: SessionRdv) => 
         </div>
       )}
 
-      {(mode !== "fichier" || texte || refus) && (
+      {(mode === "coller" || mode === "notes" || texte || refus) && (
         <Champ
-          libelle={mode === "notes" ? "Vos notes du rendez-vous" : mode === "fichier" ? "Transcription (vous pouvez la corriger)" : "Texte de la transcription"}
+          libelle={
+            mode === "notes"
+              ? "Vos notes du rendez-vous"
+              : mode === "fichier"
+                ? "Transcription (vous pouvez la corriger)"
+                : mode === "enregistrement"
+                  ? "Transcription de l'enregistrement (relisez et corrigez)"
+                  : "Texte de la transcription"
+          }
           large
           aide={
             mode === "notes"
@@ -457,7 +519,7 @@ function EtapeTexte(props: { session: SessionRdv; onAnalyse: (s: SessionRdv) => 
       )}
 
       <div className="actions pied">
-        <button type="button" className="bouton principal" onClick={() => void analyser()} disabled={analyse || lecture || !texte.trim()}>
+        <button type="button" className="bouton principal" onClick={() => void analyser()} disabled={analyse || lecture || occupe || !texte.trim()}>
           {analyse ? "Analyse en cours…" : "Analyser avec l'IA"}
         </button>
         {props.onAnnuler && (

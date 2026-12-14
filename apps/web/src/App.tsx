@@ -29,6 +29,9 @@ import { FicheOpportunite } from "./pages/crm/FicheOpportunite";
 import { EditeurActivite } from "./pages/crm/EditeurActivite";
 import { RendezVousAssiste } from "./pages/crm/RendezVousAssiste";
 import { SuiviClient } from "./pages/crm/SuiviClient";
+import { AgendaOutlook } from "./pages/crm/AgendaOutlook";
+import { ParametresMicrosoft } from "./pages/ParametresMicrosoft";
+import { EnvoiAudiosEnAttente } from "./composants/EnvoiAudio";
 import { FournisseurSession, useSession } from "./composants/Session";
 import { MenuUtilisateur } from "./composants/MenuUtilisateur";
 import { droitPourPage } from "./utils/droits";
@@ -108,6 +111,7 @@ function Application() {
         </nav>
         <MenuUtilisateur />
       </header>
+      <EnvoiAudiosEnAttente />
       <main className="contenu">
         {droitPage && !peut(droitPage) ? (
           <AccesRefuse droit={droitPage} />
@@ -121,6 +125,7 @@ function Application() {
             <Route path="/clients/:id/suivi" element={<SuiviClient />} />
             <Route path="/crm" element={<TableauBordCrm />} />
             <Route path="/crm/opportunites" element={<ListeOpportunites />} />
+            <Route path="/crm/agenda" element={<AgendaOutlook />} />
             <Route path="/crm/opportunites/nouvelle" element={<FicheOpportunite />} />
             <Route path="/crm/opportunites/:id" element={<FicheOpportunite />} />
             <Route path="/crm/activites/nouvelle" element={<EditeurActivite />} />
@@ -142,6 +147,7 @@ function Application() {
             <Route path="/avoirs/:id" element={<PagePiece type="AVOIR" />} />
             <Route path="/reglements" element={<PageReglements />} />
             <Route path="/parametres/societe" element={<ParametresSociete />} />
+            <Route path="/parametres/microsoft" element={<ParametresMicrosoft />} />
             <Route path="/pieces/:id/impression" element={<ImpressionPiece />} />
             <Route path="/stock" element={<PageStock />} />
             <Route path="/stock/articles/:id" element={<StockArticle />} />
