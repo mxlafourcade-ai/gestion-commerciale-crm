@@ -101,7 +101,7 @@ export function routesUtilisateurs(app: FastifyInstance, prisma: PrismaClient) {
     const u = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(424245)`;
       if ((await tx.utilisateur.count()) > 0) throw erreur(409, "Le logiciel est déjà initialisé : connectez-vous.");
-      const u = await tx.utilisateur.create({ data: { ...data, motDePasse, role: "ADMINISTRATEUR", droits: [...LISTE_DROITS], doitChangerMotDePasse: false } });
+      const u = await tx.utilisateur.create({ data: { ...data, motDePasse, role: "ADMINISTRATEUR", droits: [...LISTE_DROITS], doitChangerMotDePasse: false, derniereConnexion: new Date() } });
       await journaliser(tx, { utilisateur: u.identifiant, action: "creation", objet: "Utilisateur", objetId: u.id, apres: pourJournal(u) });
       return u;
     });

@@ -81,7 +81,7 @@ async function charger(tx: Tx, filtre: { du: string; au: string } | { exportId: 
         date: f.date,
         dateEcheance: f.dateEcheance,
         clientNom: f.clientNom,
-        compteTiers: f.client.compteComptable || f.client.code,
+        compteTiers: compteTiers(f.client),
         lignes: f.lignes.map((l) => ({
           type: l.type,
           quantite: Number(l.quantite),
@@ -101,7 +101,7 @@ async function charger(tx: Tx, filtre: { du: string; au: string } | { exportId: 
     try {
       ecritures.push(...ecrituresReglement({
         id: r.id, sens: r.sens, mode: r.mode, date: r.date, montant: Number(r.montant), reference: r.reference,
-        clientNom: r.client.raisonSociale, compteTiers: r.client.compteComptable || r.client.code,
+        clientNom: r.client.raisonSociale, compteTiers: compteTiers(r.client),
         pieces: r.affectations.map((a) => a.piece.numero),
       }, p));
     } catch (e) {
@@ -110,6 +110,9 @@ async function charger(tx: Tx, filtre: { du: string; au: string } | { exportId: 
   }
   return { pieces, reglements, ecritures, anomalies };
 }
+
+/** Compte tiers Sage : celui saisi sur la fiche, sinon le code client en majuscules sans caractères spéciaux. */
+const compteTiers = (c: { code: string; compteComptable: string | null }) => c.compteComptable || c.code.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 17);
 
 const presenterEcriture = (e: Ecriture) => ({ ...e, debit: Number(e.debit) / 100, credit: Number(e.credit) / 100 });
 
