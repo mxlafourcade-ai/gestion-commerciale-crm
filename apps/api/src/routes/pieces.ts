@@ -175,6 +175,8 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
       const avant = await tx.pieceVente.findUnique({ where: { id }, include: { lignes: true } });
       if (!avant) throw erreur(404, "Pièce introuvable.");
       if (!pieceModifiable(avant.statut)) throw erreur(409, `La pièce ${avant.numero} ne peut plus être modifiée (statut ${avant.statut.toLowerCase()}).`);
+      if (await tx.ordrePreparation.count({ where: { commandeId: id, statut: { not: "ANNULEE" } } }))
+        throw erreur(409, `La commande ${avant.numero} a un ordre de préparation : annulez-le avant de la modifier.`);
       const { lignes, clientId, ...entete } = data;
       const maj: Prisma.PieceVenteUpdateInput = { ...entete };
       if (clientId && clientId !== avant.clientId) {
@@ -202,6 +204,16 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
       const avant = await tx.pieceVente.findUnique({ where: { id } });
       if (!avant) throw erreur(404, "Pièce introuvable.");
       if (!transitionPermise(avant.statut, statut)) throw erreur(409, `Passage de « ${avant.statut.toLowerCase()} » à « ${statut.toLowerCase()} » impossible pour ${avant.numero}.`);
+      if (statut === "ANNULEE" && (await tx.ordrePreparation.count({ where: { commandeId: id, statut: { not: "ANNULEE" } } })))
+        throw erreur(409, `La commande ${avant.numero} a déjà un ordre de préparation : annulez-le d'abord (ou faites un retour client si le matériel est sorti).`);
+      if (statut === "PREPAREE") {
+        const lignesStock = await tx.lignePiece.findMany({
+          where: { pieceId: id, type: "ARTICLE", article: { type: "STOCKE" } },
+          select: { quantite: true, lignesPreparation: { where: { preparation: { statut: "VALIDEE" } }, select: { quantitePreparee: true } } },
+        });
+        const reste = lignesStock.some((l) => Number(l.quantite) > l.lignesPreparation.reduce((s, p) => s + Number(p.quantitePreparee), 0) + 1e-9);
+        if (reste) throw erreur(409, `La commande ${avant.numero} contient des articles stockés non préparés : passez par un ordre de préparation.`);
+      }
       const p = await tx.pieceVente.update({ where: { id }, data: { statut }, include: inclure });
       await journaliser(tx, { utilisateur, action: `statut:${statut}`, objet: "PieceVente", objetId: id, avant: { statut: avant.statut }, apres: { statut } });
       return p;

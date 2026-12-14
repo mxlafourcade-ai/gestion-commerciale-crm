@@ -10,7 +10,7 @@ let articleId = "";
 const annee = new Date().getFullYear();
 
 beforeAll(async () => {
-  await prisma.$executeRawUnsafe(`TRUNCATE "LignePiece","PieceVente","Compteur","ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE "LignePreparationSerie","LignePreparation","OrdrePreparation","MouvementStock","NumeroSerie","LignePiece","PieceVente","Compteur","ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);
   await app.ready();
   clientId = (await app.inject({ method: "POST", url: "/api/clients", payload: { code: "CL00003", raisonSociale: "SOCIETE FORMAGE PLASTIQUE", siren: "627220254", ville: "Châtillon-sur-Thouet", conditionsPaiement: "30 jours fin de mois" } })).json().id;
   articleId = (await app.inject({ method: "POST", url: "/api/articles", payload: { code: "ECR-0001", designation: "Écran Dell Pro 27 P2726HE", prixAchatHT: 190.4, prixVenteHT: 249, ecoParticipationHT: 2.13, suiviSerie: true } })).json().id;

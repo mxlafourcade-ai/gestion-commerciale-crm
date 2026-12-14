@@ -135,6 +135,9 @@ model Article {
   updatedAt           DateTime     @updatedAt
   fournisseurs        ArticleFournisseur[]
   lignesPieces        LignePiece[]
+  mouvements          MouvementStock[]
+  series              NumeroSerie[]
+  lignesPreparation   LignePreparation[]
 }
 
 // Un article peut être acheté chez plusieurs fournisseurs (Dell, LDLC, Amazon…).
@@ -208,6 +211,7 @@ model PieceVente {
   origineId       String?
   origine         PieceVente? @relation("Transformation", fields: [origineId], references: [id])
   suites          PieceVente[] @relation("Transformation")
+  preparations    OrdrePreparation[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
   lignes          LignePiece[]
@@ -231,4 +235,118 @@ model LignePiece {
   ecoParticipationHT Decimal    @default(0) @db.Decimal(10, 2) // par unité
   prixAchatHT        Decimal?   @db.Decimal(12, 4)             // pour la marge, jamais imprimé
   montantHT          Decimal    @default(0) @db.Decimal(14, 2) // quantité × prix remisé + éco-participation
+  lignesPreparation  LignePreparation[]
+}
+
+// ---------- Stock : dépôts, mouvements (seule source du stock), numéros de série ----------
+
+model Depot {
+  id         String           @id @default(uuid())
+  code       String           @unique
+  libelle    String
+  actif      Boolean          @default(true)
+  createdAt  DateTime         @default(now())
+  mouvements MouvementStock[]
+  series     NumeroSerie[]
+  preparations OrdrePreparation[]
+}
+
+enum MotifMouvement {
+  RECEPTION    // entrée : achat fournisseur
+  PREPARATION  // sortie : commande client préparée
+  RETOUR       // entrée : retour client
+  TRANSFERT    // sortie d'un dépôt + entrée dans un autre
+  INVENTAIRE   // écart constaté à l'inventaire
+  CASSE        // sortie : matériel cassé, perdu, utilisé en interne
+}
+
+// Mouvements en ajout seul : on ne modifie ni ne supprime un mouvement, on en passe un autre pour corriger.
+model MouvementStock {
+  id             String         @id @default(uuid())
+  date           DateTime       @default(now())
+  motif          MotifMouvement
+  articleId      String
+  article        Article        @relation(fields: [articleId], references: [id])
+  depotId        String
+  depot          Depot          @relation(fields: [depotId], references: [id])
+  quantite       Decimal        @db.Decimal(12, 3) // positive = entrée, négative = sortie
+  prixUnitaireHT Decimal?       @db.Decimal(12, 4) // coût d'achat pour la valorisation
+  reference      String?        // n° de BL fournisseur, de commande…
+  fournisseurId  String?
+  pieceId        String?        // commande client concernée
+  preparationId  String?
+  numeroSerieId  String?
+  numeroSerie    NumeroSerie?   @relation(fields: [numeroSerieId], references: [id])
+  groupe         String?        // relie les deux mouvements d'un transfert ou les lignes d'une réception
+  commentaire    String?
+  utilisateur    String
+}
+
+enum StatutSerie {
+  EN_STOCK
+  LIVRE
+  HORS_STOCK   // cassé, perdu, utilisé en interne
+}
+
+model NumeroSerie {
+  id            String       @id @default(uuid())
+  articleId     String
+  article       Article      @relation(fields: [articleId], references: [id])
+  numero        String
+  statut        StatutSerie  @default(EN_STOCK)
+  depotId       String?
+  depot         Depot?       @relation(fields: [depotId], references: [id])
+  dateEntree    DateTime     @default(now())
+  dateSortie    DateTime?
+  clientId      String?      // client qui a reçu le matériel
+  pieceId       String?      // commande de livraison
+  finGarantie   DateTime?    // date de sortie + garantie constructeur de l'article
+  mouvements    MouvementStock[]
+  lignesPreparation LignePreparationSerie[]
+
+  @@unique([articleId, numero])
+}
+
+// ---------- Préparation des commandes ----------
+
+enum StatutPreparation {
+  A_PREPARER
+  VALIDEE
+  ANNULEE
+}
+
+model OrdrePreparation {
+  id          String             @id @default(uuid())
+  numero      String             @unique
+  statut      StatutPreparation  @default(A_PREPARER)
+  date        DateTime           @default(now())
+  dateValidation DateTime?
+  commandeId  String
+  commande    PieceVente         @relation(fields: [commandeId], references: [id])
+  depotId     String
+  depot       Depot              @relation(fields: [depotId], references: [id])
+  commentaire String?
+  lignes      LignePreparation[]
+}
+
+model LignePreparation {
+  id            String           @id @default(uuid())
+  preparationId String
+  preparation   OrdrePreparation @relation(fields: [preparationId], references: [id], onDelete: Cascade)
+  lignePieceId  String
+  lignePiece    LignePiece       @relation(fields: [lignePieceId], references: [id])
+  articleId     String
+  article       Article          @relation(fields: [articleId], references: [id])
+  quantiteDemandee Decimal       @db.Decimal(12, 3)
+  quantitePreparee Decimal       @default(0) @db.Decimal(12, 3)
+  series        LignePreparationSerie[]
+}
+
+model LignePreparationSerie {
+  ligneId       String
+  ligne         LignePreparation @relation(fields: [ligneId], references: [id], onDelete: Cascade)
+  numeroSerieId String
+  numeroSerie   NumeroSerie      @relation(fields: [numeroSerieId], references: [id])
+
+  @@id([ligneId, numeroSerieId])
 }

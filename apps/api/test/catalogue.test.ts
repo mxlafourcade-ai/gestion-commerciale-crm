@@ -33,7 +33,7 @@ const iaFactice: FournisseurIA = {
 const app = construireApp(prisma, { ia: iaFactice });
 
 beforeAll(async () => {
-  await prisma.$executeRawUnsafe(`TRUNCATE "LignePiece","PieceVente","Compteur","ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE "LignePreparationSerie","LignePreparation","OrdrePreparation","MouvementStock","NumeroSerie","LignePiece","PieceVente","Compteur","ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);
   await app.ready();
 });
 afterAll(async () => {
