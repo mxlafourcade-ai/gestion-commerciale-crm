@@ -36,8 +36,8 @@ export interface FournisseurIA {
 }
 
 export class IANonConfiguree extends Error {
-  constructor() {
-    super("L'assistant IA n'est pas configuré : renseignez ANTHROPIC_API_KEY dans apps/api/.env.");
+  constructor(message = "L'assistant IA n'est pas configuré : renseignez ANTHROPIC_API_KEY dans apps/api/.env.") {
+    super(message);
   }
 }
 
@@ -91,7 +91,8 @@ export class FournisseurClaude implements FournisseurIA {
       throw new IAIndisponible("L'assistant IA n'a pas terminé sa recherche, réessayez.");
     } catch (e) {
       if (e instanceof IAIndisponible) throw e;
-      if (e instanceof Anthropic.AuthenticationError) throw new IANonConfiguree();
+      if (e instanceof Anthropic.AuthenticationError) throw new IANonConfiguree("Clé API Claude refusée : vérifiez la valeur de ANTHROPIC_API_KEY dans apps/api/.env (copiée en entier, sans espace).");
+      if (e instanceof Anthropic.PermissionDeniedError) throw new IAIndisponible("Compte Claude sans crédit ou sans accès : vérifiez la facturation sur console.anthropic.com.");
       if (e instanceof Anthropic.RateLimitError) throw new IAIndisponible("L'assistant IA est saturé, réessayez dans une minute.");
       if (e instanceof Anthropic.APIConnectionError) throw new IAIndisponible("Impossible de joindre l'assistant IA (connexion).");
       if (e instanceof Anthropic.APIError) throw new IAIndisponible(`Erreur de l'assistant IA : ${e.message}`);
