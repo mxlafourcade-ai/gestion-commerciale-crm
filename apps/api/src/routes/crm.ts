@@ -181,6 +181,19 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
     return liste.map((a) => ({ ...a, enRetard: !a.faite && a.date < new Date() }));
   });
 
+  app.get("/api/activites/:id", async (req) => {
+    const { id: aid } = id.parse(req.params);
+    const a = await prisma.activite.findUnique({
+      where: { id: aid },
+      include: { tiers: { select: { id: true, code: true, raisonSociale: true } }, opportunite: { select: { id: true, titre: true } }, contact: { select: { id: true, nom: true } }, responsable: { select: { id: true, nom: true } }, session: { select: { id: true, statut: true } } },
+    });
+    if (!a) throw erreur(404, "Activité introuvable.");
+    return { ...a, enRetard: !a.faite && a.date < new Date() };
+  });
+
+  /** Comptes actifs (id et nom seulement), pour confier une activité ou une opportunité à un collègue. */
+  app.get("/api/crm/equipe", async () => prisma.utilisateur.findMany({ where: { actif: true }, orderBy: { nom: "asc" }, select: { id: true, nom: true } }));
+
   app.post("/api/activites", async (req, reply) => {
     const data = champsActivite.partial({ opportuniteId: true, contactId: true, responsableId: true, dureeMinutes: true, lieu: true, compteRendu: true, faite: true }).parse(req.body);
     const a = await prisma.$transaction(async (tx) => {
@@ -198,7 +211,12 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
     return prisma.$transaction(async (tx) => {
       const avant = await tx.activite.findUnique({ where: { id: aid } });
       if (!avant) throw erreur(404, "Activité introuvable.");
-      await verifierLiens(tx, { tiersId: data.tiersId ?? avant.tiersId, opportuniteId: data.opportuniteId, contactId: data.contactId });
+      // Les liens gardés doivent rester cohérents avec le client, même s'ils ne sont pas renvoyés.
+      await verifierLiens(tx, {
+        tiersId: data.tiersId ?? avant.tiersId,
+        opportuniteId: data.opportuniteId !== undefined ? data.opportuniteId : avant.opportuniteId,
+        contactId: data.contactId !== undefined ? data.contactId : avant.contactId,
+      });
       const a = await tx.activite.update({ where: { id: aid }, data });
       await journaliser(tx, { utilisateur, action: "modification", objet: "Activite", objetId: aid, avant, apres: a });
       return a;
@@ -420,7 +438,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
 
   app.get("/api/crm/indicateurs", async () => {
     const sessions = await prisma.sessionRDV.findMany({ where: { statut: "VALIDEE" }, include: { activite: { select: { date: true } }, devis: { select: { createdAt: true } }, propositions: { select: { statut: true } } } });
-    const delais = sessions.filter((s) => s.devis).map((s) => (s.devis!.createdAt.getTime() - s.activite.date.getTime()) / 3600_000);
+    const delais = sessions.filter((s) => s.devis).map((s) => Math.max(0, (s.devis!.createdAt.getTime() - s.activite.date.getTime()) / 3600_000));
     const lignes = sessions.flatMap((s) => s.propositions);
     const gardees = lignes.filter((l) => l.statut === "ACCEPTEE" || l.statut === "MODIFIEE").length;
     const devis = await prisma.pieceVente.groupBy({ by: ["statut"], where: { type: "DEVIS", statut: { in: ["ACCEPTE", "REFUSE"] } }, _count: true });

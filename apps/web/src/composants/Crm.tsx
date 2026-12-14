@@ -51,23 +51,18 @@ export function OngletsClient({ id }: { id: string }) {
   );
 }
 
-/**
- * Personnes à qui confier une activité ou une opportunité. La liste complète des comptes est réservée aux administrateurs :
- * les autres utilisateurs ne voient qu'eux-mêmes (et la personne déjà choisie).
- */
+/** Personnes à qui confier une activité ou une opportunité : comptes actifs (et la personne déjà choisie). */
 export function useCollegues(dejaChoisi?: { id: string; nom: string } | null) {
-  const { utilisateur, peut } = useSession();
-  const admin = peut("administration");
+  const { utilisateur } = useSession();
   const [liste, setListe] = useState<{ id: string; nom: string }[]>([{ id: utilisateur.id, nom: utilisateur.nom }]);
   useEffect(() => {
-    if (!admin) return;
     const ctrl = new AbortController();
     api
-      .listerUtilisateurs(ctrl.signal)
-      .then((l) => setListe(l.filter((u) => u.actif).map((u) => ({ id: u.id, nom: u.nom }))))
+      .listerEquipe(ctrl.signal)
+      .then(setListe)
       .catch(() => undefined);
     return () => ctrl.abort();
-  }, [admin]);
+  }, []);
   if (dejaChoisi && !liste.some((u) => u.id === dejaChoisi.id)) return [...liste, dejaChoisi];
   return liste;
 }

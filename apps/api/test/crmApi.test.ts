@@ -67,6 +67,9 @@ describe("CRM", () => {
     await post("/api/activites", { type: "TACHE", tiersId: clientId, objet: "Relancer", date: "2020-01-01T09:00:00Z" });
     const autre = (await post("/api/clients", { code: "CL00004", raisonSociale: "AUTRE" })).json().id;
     expect((await post("/api/activites", { type: "APPEL", tiersId: autre, opportuniteId: oppId, objet: "x", date: "2026-12-10T09:00:00Z" })).statusCode).toBe(400);
+    expect((await put(`/api/activites/${rdvId}`, { tiersId: autre })).statusCode).toBe(400); // l'opportunité gardée n'est pas à ce client
+    expect((await get(`/api/activites/${rdvId}`)).json()).toMatchObject({ objet: "RDV écrans", opportunite: { id: oppId } });
+    expect((await get("/api/crm/equipe")).statusCode).toBe(200);
     const aFaire = (await get(`/api/activites?aFaire=oui&tiersId=${clientId}`)).json();
     expect(aFaire[0]).toMatchObject({ objet: "Relancer", enRetard: true });
   });

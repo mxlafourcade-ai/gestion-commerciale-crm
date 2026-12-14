@@ -276,6 +276,7 @@ export const api = {
   changerMonMotDePasse: (actuel: string, nouveau: string) => requete<null>("/api/auth/mot-de-passe", enJson("POST", { actuel, nouveau })),
 
   listerUtilisateurs: (signal?: AbortSignal) => requete<Utilisateur[]>("/api/utilisateurs", { signal }),
+  listerEquipe: (signal?: AbortSignal) => requete<{ id: string; nom: string }[]>("/api/crm/equipe", { signal }),
 
   creerUtilisateur: (data: UtilisateurSaisi) => requete<Utilisateur>("/api/utilisateurs", enJson("POST", data)),
 
