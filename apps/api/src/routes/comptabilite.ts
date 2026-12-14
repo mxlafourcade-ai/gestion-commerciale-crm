@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { journaliser } from "../auditStore.js";
+import { utilisateurCourant } from "../auth/contexte.js";
 import { erreur } from "../stockStore.js";
 import {
   AnomalieComptable, ecrituresPiece, ecrituresReglement, encoderWindows, fichierFEC, fichierSage, jourParis, totalDebit,
@@ -112,7 +113,8 @@ async function charger(tx: Tx, filtre: { du: string; au: string } | { exportId: 
 
 const presenterEcriture = (e: Ecriture) => ({ ...e, debit: Number(e.debit) / 100, credit: Number(e.credit) / 100 });
 
-export function routesComptabilite(app: FastifyInstance, prisma: PrismaClient, utilisateur: string) {
+export function routesComptabilite(app: FastifyInstance, prisma: PrismaClient) {
+  const utilisateur = "systeme"; // remplacé par l'utilisateur connecté dans le journal d'audit
   app.get("/api/comptabilite/parametres", async () => lireParametres(prisma));
 
   app.put("/api/comptabilite/parametres", async (req) => {
@@ -156,7 +158,7 @@ export function routesComptabilite(app: FastifyInstance, prisma: PrismaClient, u
           numero: `EXP-${annee}-${String(valeur).padStart(5, "0")}`,
           du: new Date(`${q.du}T00:00:00Z`),
           au: new Date(`${q.au}T00:00:00Z`),
-          utilisateur,
+          utilisateur: utilisateurCourant()?.identifiant ?? utilisateur,
           nbEcritures: ecritures.length,
           totalDebit: Number(totalDebit(ecritures)) / 100,
           elements: { create: [...pieces.map((p) => ({ pieceId: p.id })), ...reglements.map((r) => ({ reglementId: r.id }))] },

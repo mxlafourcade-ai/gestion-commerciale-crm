@@ -109,7 +109,7 @@ async function preparerLignes(tx: Prisma.TransactionClient, lignes: LigneSaisie[
 }
 
 export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
-  const utilisateur = "systeme"; // remplacé par l'utilisateur connecté quand l'authentification sera en place
+  const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
   const inclure = { lignes: true, client: { select: { id: true, code: true, raisonSociale: true, emailFacturation: true } }, origine: { select: { id: true, numero: true, type: true } }, suites: { select: { id: true, numero: true, type: true, statut: true } }, affectations: { include: { reglement: { select: { id: true, date: true, sens: true, mode: true, reference: true } } } } } as const;
 
   app.get("/api/pieces", async (req) => {

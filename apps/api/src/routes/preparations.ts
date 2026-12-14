@@ -25,7 +25,7 @@ async function resteCommande(tx: Prisma.TransactionClient, commandeId: string) {
 }
 
 export function routesPreparations(app: FastifyInstance, prisma: PrismaClient) {
-  const utilisateur = "systeme"; // remplacé par l'utilisateur connecté quand l'authentification sera en place
+  const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
   const inclure = {
     commande: { select: { id: true, numero: true, statut: true, clientId: true, clientNom: true, clientAdresse: true, clientCodePostal: true, clientVille: true, referenceClient: true, objet: true } },
     depot: true,

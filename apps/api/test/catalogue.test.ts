@@ -30,7 +30,7 @@ const iaFactice: FournisseurIA = {
     return propositionDell;
   },
 };
-const app = construireApp(prisma, { ia: iaFactice });
+const app = construireApp(prisma, { sansAuthentification: true, ia: iaFactice });
 
 beforeAll(async () => {
   await prisma.$executeRawUnsafe(`TRUNCATE "Affectation","Reglement","LignePreparationSerie","LignePreparation","OrdrePreparation","MouvementStock","NumeroSerie","LignePiece","PieceVente","Compteur","ArticleFournisseur","Article","Contact","Tiers","Societe","JournalAudit" RESTART IDENTITY CASCADE`);

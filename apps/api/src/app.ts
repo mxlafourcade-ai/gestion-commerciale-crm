@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
+import cookie from "@fastify/cookie";
 import { ZodError } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { routesClients } from "./routes/clients.js";
@@ -9,12 +10,16 @@ import { routesPieces } from "./routes/pieces.js";
 import { routesStock } from "./routes/stock.js";
 import { routesPreparations } from "./routes/preparations.js";
 import { routesComptabilite } from "./routes/comptabilite.js";
+import { controleAcces, routesUtilisateurs } from "./routes/utilisateurs.js";
 import { fournisseurParDefaut, type FournisseurIA } from "./ia/propositionArticle.js";
 
-export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA } = {}) {
+export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA; sansAuthentification?: boolean } = {}) {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
   app.register(cors, { origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" });
   app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+  app.register(cookie);
+  // Contrôle d'accès sur toute l'API (désactivable uniquement pour les tests métier).
+  controleAcces(app, prisma, !options.sansAuthentification);
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof ZodError) return reply.code(400).send({ message: "Données invalides.", details: err.issues });
     if ((err as { code?: string }).code === "P2002") {
@@ -42,7 +47,8 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   app.register(async (scope) => routesPieces(scope, prisma));
   app.register(async (scope) => routesStock(scope, prisma));
   app.register(async (scope) => routesPreparations(scope, prisma));
-  app.register(async (scope) => routesComptabilite(scope, prisma, "systeme"));
+  app.register(async (scope) => routesComptabilite(scope, prisma));
+  app.register(async (scope) => routesUtilisateurs(scope, prisma));
   app.register(async (scope) => routesArticles(scope, prisma, options.ia ?? fournisseurParDefaut()));
   return app;
 }

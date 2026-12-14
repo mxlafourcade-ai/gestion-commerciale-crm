@@ -444,3 +444,43 @@ model ElementExport {
   reglementId String?         @unique
   reglement   Reglement?      @relation(fields: [reglementId], references: [id])
 }
+
+// ---------- Utilisateurs, droits et sessions ----------
+
+enum RoleUtilisateur {
+  ADMINISTRATEUR
+  COMMERCIAL
+  LOGISTIQUE
+  COMPTABLE
+  LECTURE
+}
+
+model Utilisateur {
+  id                    String          @id @default(uuid())
+  identifiant           String          @unique // en minuscules, ex. « thibaud »
+  nom                   String
+  email                 String?
+  role                  RoleUtilisateur
+  droits                String[]        // droits effectifs, cochés par l'administrateur (le rôle sert de modèle)
+  motDePasse            String          // empreinte scrypt, jamais le mot de passe lui-même
+  doitChangerMotDePasse Boolean         @default(true)
+  actif                 Boolean         @default(true)
+  echecsConnexion       Int             @default(0)
+  verrouilleJusqua      DateTime?
+  derniereConnexion     DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  sessions              Session[]
+}
+
+model Session {
+  id            String      @id // empreinte SHA-256 du jeton du cookie (le jeton n'est jamais stocké)
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  expire        DateTime
+  createdAt     DateTime    @default(now())
+  ip            String?
+  navigateur    String?
+
+  @@index([utilisateurId])
+}

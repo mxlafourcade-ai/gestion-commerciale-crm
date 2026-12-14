@@ -36,7 +36,7 @@ export async function societeCourante(prisma: PrismaClient) {
 }
 
 export function routesClients(app: FastifyInstance, prisma: PrismaClient) {
-  const utilisateur = "systeme"; // remplacé par l'utilisateur connecté quand l'authentification sera en place
+  const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
 
   app.get("/api/clients", async (req) => {
     const { q } = z.object({ q: z.string().optional() }).parse(req.query);

@@ -1,8 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import { empreinte, type EntreeAudit } from "./audit.js";
+import { utilisateurCourant } from "./auth/contexte.js";
 
 /** Ajoute une entrée au journal d'audit dans la transaction en cours (verrou pour garder la chaîne linéaire). */
-export async function journaliser(tx: Prisma.TransactionClient, e: Omit<EntreeAudit, "horodatage">) {
+export async function journaliser(tx: Prisma.TransactionClient, saisie: Omit<EntreeAudit, "horodatage">) {
+  // L'auteur est l'utilisateur connecté ; à défaut (script, tests), celui indiqué par l'appelant.
+  const e = { ...saisie, utilisateur: utilisateurCourant()?.identifiant ?? saisie.utilisateur };
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(424242)`;
   const derniere = await tx.journalAudit.findFirst({ orderBy: { id: "desc" }, select: { empreinte: true } });
   const precedente = derniere?.empreinte ?? null;

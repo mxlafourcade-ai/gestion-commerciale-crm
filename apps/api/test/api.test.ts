@@ -5,7 +5,7 @@ import { verifierChaine } from "../src/audit.js";
 import { classeur } from "./outils.js";
 
 const prisma = new PrismaClient();
-const app = construireApp(prisma);
+const app = construireApp(prisma, { sansAuthentification: true });
 
 function multipart(buffer: Buffer) {
   const b = "----test";

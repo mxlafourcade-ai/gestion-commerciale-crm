@@ -4,7 +4,7 @@ import { construireApp } from "../src/app.js";
 import { verifierChaine } from "../src/audit.js";
 
 const prisma = new PrismaClient();
-const app = construireApp(prisma, { ia: { proposer: async () => { throw new Error("non utilisé"); } } });
+const app = construireApp(prisma, { sansAuthentification: true, ia: { proposer: async () => { throw new Error("non utilisé"); } } });
 const post = (url: string, payload: unknown = {}) => app.inject({ method: "POST", url, payload: payload as object });
 const get = (url: string) => app.inject({ method: "GET", url });
 let depotId = "";

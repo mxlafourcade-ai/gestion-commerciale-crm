@@ -67,7 +67,7 @@ function verifierCodeBarres(code: string | null | undefined) {
 }
 
 export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: FournisseurIA) {
-  const utilisateur = "systeme"; // remplacé par l'utilisateur connecté quand l'authentification sera en place
+  const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
 
   app.get("/api/familles", async () => prisma.famille.findMany({ orderBy: { libelle: "asc" }, include: { _count: { select: { articles: true } } } }));
 

@@ -10,7 +10,7 @@ const quantite = z.number().positive().max(1_000_000);
 const ligneStock = z.object({ articleId: z.string().uuid(), quantite, numerosSerie: z.array(z.string().max(80)).max(1000).optional() });
 
 export function routesStock(app: FastifyInstance, prisma: PrismaClient) {
-  const utilisateur = "systeme"; // remplacé par l'utilisateur connecté quand l'authentification sera en place
+  const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
 
   app.get("/api/depots", async () => prisma.depot.findMany({ orderBy: { code: "asc" } }));
 

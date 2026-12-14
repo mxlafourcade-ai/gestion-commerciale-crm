@@ -4,7 +4,7 @@ import { construireApp } from "../src/app.js";
 import { verifierChaine } from "../src/audit.js";
 
 const prisma = new PrismaClient();
-const app = construireApp(prisma, { ia: { proposer: async () => { throw new Error("non utilisé"); } } });
+const app = construireApp(prisma, { sansAuthentification: true, ia: { proposer: async () => { throw new Error("non utilisé"); } } });
 let clientId = "";
 let articleId = "";
 const annee = new Date().getFullYear();
