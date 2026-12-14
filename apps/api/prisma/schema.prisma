@@ -17,57 +17,60 @@ enum TypeTiers {
 }
 
 model Societe {
-  id          String   @id @default(uuid())
+  id            String   @id @default(uuid())
   raisonSociale String
-  siren       String?  @unique
-  tvaIntracom String?
-  adresse     String?
-  codePostal  String?
-  ville       String?
-  createdAt   DateTime @default(now())
-  tiers       Tiers[]
+  siren         String?  @unique
+  tvaIntracom   String?
+  adresse       String?
+  codePostal    String?
+  ville         String?
+  createdAt     DateTime @default(now())
+  tiers         Tiers[]
 }
 
 model Tiers {
-  id                  String    @id @default(uuid())
-  societeId           String
-  societe             Societe   @relation(fields: [societeId], references: [id])
-  code                String
-  type                TypeTiers @default(CLIENT)
-  raisonSociale       String
-  siren               String?
-  tvaIntracom         String?
-  intraGroupe         Boolean   @default(false)
-  adresse             String?
-  codePostal          String?
-  ville               String?
-  pays                String    @default("France")
-  telephone           String?
-  emailFacturation    String?
-  conditionsPaiement  String?
-  grilleTarifaire     String?
-  source              String?
-  compteComptable     String?   // compte tiers dans Sage ; vide = code client
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  contacts            Contact[]
-  articlesFournis     ArticleFournisseur[]
-  pieces              PieceVente[]
-  reglements          Reglement[]
+  id                 String               @id @default(uuid())
+  societeId          String
+  societe            Societe              @relation(fields: [societeId], references: [id])
+  code               String
+  type               TypeTiers            @default(CLIENT)
+  raisonSociale      String
+  siren              String?
+  tvaIntracom        String?
+  intraGroupe        Boolean              @default(false)
+  adresse            String?
+  codePostal         String?
+  ville              String?
+  pays               String               @default("France")
+  telephone          String?
+  emailFacturation   String?
+  conditionsPaiement String?
+  grilleTarifaire    String?
+  source             String?
+  compteComptable    String? // compte tiers dans Sage ; vide = code client
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  contacts           Contact[]
+  articlesFournis    ArticleFournisseur[]
+  pieces             PieceVente[]
+  reglements         Reglement[]
+  opportunites       Opportunite[]
+  activites          Activite[]
 
   @@unique([societeId, code])
   @@unique([societeId, siren])
 }
 
 model Contact {
-  id        String   @id @default(uuid())
+  id        String     @id @default(uuid())
   tiersId   String
-  tiers     Tiers    @relation(fields: [tiersId], references: [id], onDelete: Cascade)
+  tiers     Tiers      @relation(fields: [tiersId], references: [id], onDelete: Cascade)
   nom       String
   fonction  String?
   email     String?
   telephone String?
-  createdAt DateTime @default(now())
+  createdAt DateTime   @default(now())
+  activites Activite[]
 }
 
 // Journal d'audit append-only : chaque ligne contient l'empreinte de la précédente.
@@ -87,12 +90,12 @@ model JournalAudit {
 // ---------- Catalogue articles ----------
 
 enum TypeArticle {
-  STOCKE      // matériel suivi en stock (écran, PC, téléphone…)
-  SERVICE     // prestation (installation, configuration, heure de technicien)
-  GARANTIE    // extension de garantie / support constructeur (ProSupport…)
-  LICENCE     // licence logicielle (Windows Server, CAL…)
-  ABONNEMENT  // service récurrent (infogérance, forfait mobile…)
-  FORFAIT     // ensemble vendu à prix global
+  STOCKE // matériel suivi en stock (écran, PC, téléphone…)
+  SERVICE // prestation (installation, configuration, heure de technicien)
+  GARANTIE // extension de garantie / support constructeur (ProSupport…)
+  LICENCE // licence logicielle (Windows Server, CAL…)
+  ABONNEMENT // service récurrent (infogérance, forfait mobile…)
+  FORFAIT // ensemble vendu à prix global
 }
 
 enum OrigineFiche {
@@ -101,46 +104,47 @@ enum OrigineFiche {
 }
 
 model Famille {
-  id        String    @id @default(uuid())
-  code      String    @unique
-  libelle   String
-  actif     Boolean   @default(true)
-  compteVente String?  // compte de produits propre à la famille ; vide = compte selon le type d'article
-  createdAt DateTime  @default(now())
-  articles  Article[]
+  id          String    @id @default(uuid())
+  code        String    @unique
+  libelle     String
+  actif       Boolean   @default(true)
+  compteVente String? // compte de produits propre à la famille ; vide = compte selon le type d'article
+  createdAt   DateTime  @default(now())
+  articles    Article[]
 }
 
 model Article {
-  id                  String       @id @default(uuid())
-  code                String       @unique
+  id                  String               @id @default(uuid())
+  code                String               @unique
   designation         String
   description         String?
   familleId           String?
-  famille             Famille?     @relation(fields: [familleId], references: [id])
-  type                TypeArticle  @default(STOCKE)
+  famille             Famille?             @relation(fields: [familleId], references: [id])
+  type                TypeArticle          @default(STOCKE)
   marque              String?
   referenceFabricant  String?
   // Référence normalisée (majuscules, sans espaces ni tirets) pour détecter les doublons.
-  referenceNormalisee String?      @unique
-  codeBarres          String?      @unique
-  unite               String       @default("U")
-  prixAchatHT         Decimal?     @db.Decimal(12, 4)
-  prixVenteHT         Decimal?     @db.Decimal(12, 2)
-  tauxTva             Decimal      @default(20) @db.Decimal(5, 2)
-  ecoParticipationHT  Decimal      @default(0) @db.Decimal(10, 2)
-  suiviSerie          Boolean      @default(false)
+  referenceNormalisee String?              @unique
+  codeBarres          String?              @unique
+  unite               String               @default("U")
+  prixAchatHT         Decimal?             @db.Decimal(12, 4)
+  prixVenteHT         Decimal?             @db.Decimal(12, 2)
+  tauxTva             Decimal              @default(20) @db.Decimal(5, 2)
+  ecoParticipationHT  Decimal              @default(0) @db.Decimal(10, 2)
+  suiviSerie          Boolean              @default(false)
   garantieMois        Int?
-  dureeMois           Int?         // durée d'une garantie, licence ou abonnement
-  actif               Boolean      @default(true)
+  dureeMois           Int? // durée d'une garantie, licence ou abonnement
+  actif               Boolean              @default(true)
   notes               String?
-  origine             OrigineFiche @default(MANUELLE)
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  origine             OrigineFiche         @default(MANUELLE)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
   fournisseurs        ArticleFournisseur[]
   lignesPieces        LignePiece[]
   mouvements          MouvementStock[]
   series              NumeroSerie[]
   lignesPreparation   LignePreparation[]
+  propositions        PropositionLigne[]
 }
 
 // Un article peut être acheté chez plusieurs fournisseurs (Dell, LDLC, Amazon…).
@@ -169,20 +173,20 @@ enum TypePiece {
 }
 
 enum StatutPiece {
-  BROUILLON   // devis en cours de rédaction
-  ENVOYE      // devis transmis au client
-  ACCEPTE     // devis accepté (transformé en commande)
+  BROUILLON // devis en cours de rédaction
+  ENVOYE // devis transmis au client
+  ACCEPTE // devis accepté (transformé en commande)
   REFUSE
-  EN_COURS    // commande à préparer
+  EN_COURS // commande à préparer
   PREPAREE
   LIVREE
   ANNULEE
-  VALIDEE     // facture ou avoir validé : numéro définitif, plus aucune modification possible
+  VALIDEE // facture ou avoir validé : numéro définitif, plus aucune modification possible
 }
 
 enum TypeLigne {
   ARTICLE
-  TEXTE       // ligne de commentaire, sans montant
+  TEXTE // ligne de commentaire, sans montant
 }
 
 // Compteur de numérotation par type de pièce et par année, sans trou (verrou de ligne).
@@ -192,87 +196,90 @@ model Compteur {
 }
 
 model PieceVente {
-  id              String      @id @default(uuid())
-  type            TypePiece
-  numero          String      @unique
-  statut          StatutPiece
-  date            DateTime    @default(now())
-  dateValidite    DateTime?
-  clientId        String
-  client          Tiers       @relation(fields: [clientId], references: [id])
+  id                  String             @id @default(uuid())
+  type                TypePiece
+  numero              String             @unique
+  statut              StatutPiece
+  date                DateTime           @default(now())
+  dateValidite        DateTime?
+  clientId            String
+  client              Tiers              @relation(fields: [clientId], references: [id])
   // Coordonnées du client figées à la création : la pièce ne change pas si la fiche client change.
-  clientNom       String
-  clientAdresse   String?
-  clientCodePostal String?
-  clientVille     String?
-  clientSiren     String?
-  clientTva       String?
-  objet           String?
-  referenceClient String?     // n° de commande ou référence donnée par le client
-  conditionsPaiement String?
-  notes           String?     // texte imprimé en bas de pièce
+  clientNom           String
+  clientAdresse       String?
+  clientCodePostal    String?
+  clientVille         String?
+  clientSiren         String?
+  clientTva           String?
+  objet               String?
+  referenceClient     String? // n° de commande ou référence donnée par le client
+  conditionsPaiement  String?
+  notes               String? // texte imprimé en bas de pièce
   // Factures et avoirs
-  dateEcheance       DateTime?
-  dateValidation     DateTime?
-  categorieOperation String?  // BIENS, SERVICES ou MIXTE (mention obligatoire de la facture électronique)
-  adresseLivraison   String?
-  empreinte          String?  // SHA-256 du contenu validé, chaîné à la facture précédente (inaltérabilité)
+  dateEcheance        DateTime?
+  dateValidation      DateTime?
+  categorieOperation  String? // BIENS, SERVICES ou MIXTE (mention obligatoire de la facture électronique)
+  adresseLivraison    String?
+  empreinte           String? // SHA-256 du contenu validé, chaîné à la facture précédente (inaltérabilité)
   empreintePrecedente String?
-  affectations    Affectation[]
-  totalHT         Decimal     @default(0) @db.Decimal(14, 2)
-  totalTVA        Decimal     @default(0) @db.Decimal(14, 2)
-  totalTTC        Decimal     @default(0) @db.Decimal(14, 2)
-  origineId       String?
-  origine         PieceVente? @relation("Transformation", fields: [origineId], references: [id])
-  suites          PieceVente[] @relation("Transformation")
-  preparations    OrdrePreparation[]
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  lignes          LignePiece[]
-  export          ElementExport?
+  affectations        Affectation[]
+  totalHT             Decimal            @default(0) @db.Decimal(14, 2)
+  totalTVA            Decimal            @default(0) @db.Decimal(14, 2)
+  totalTTC            Decimal            @default(0) @db.Decimal(14, 2)
+  origineId           String?
+  origine             PieceVente?        @relation("Transformation", fields: [origineId], references: [id])
+  suites              PieceVente[]       @relation("Transformation")
+  preparations        OrdrePreparation[]
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  lignes              LignePiece[]
+  export              ElementExport?
+  opportuniteId       String?
+  opportunite         Opportunite?       @relation(fields: [opportuniteId], references: [id])
+  sessionRdv          SessionRDV?
 }
 
 model LignePiece {
-  id                 String     @id @default(uuid())
+  id                 String             @id @default(uuid())
   pieceId            String
-  piece              PieceVente @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  piece              PieceVente         @relation(fields: [pieceId], references: [id], onDelete: Cascade)
   ordre              Int
-  type               TypeLigne  @default(ARTICLE)
+  type               TypeLigne          @default(ARTICLE)
   articleId          String?
-  article            Article?   @relation(fields: [articleId], references: [id])
+  article            Article?           @relation(fields: [articleId], references: [id])
   code               String?
   designation        String
-  quantite           Decimal    @default(1) @db.Decimal(12, 3)
+  quantite           Decimal            @default(1) @db.Decimal(12, 3)
   unite              String?
-  prixUnitaireHT     Decimal    @default(0) @db.Decimal(12, 4)
-  remisePct          Decimal    @default(0) @db.Decimal(5, 2)
-  tauxTva            Decimal    @default(20) @db.Decimal(5, 2)
-  ecoParticipationHT Decimal    @default(0) @db.Decimal(10, 2) // par unité
-  prixAchatHT        Decimal?   @db.Decimal(12, 4)             // pour la marge, jamais imprimé
-  montantHT          Decimal    @default(0) @db.Decimal(14, 2) // quantité × prix remisé + éco-participation
+  prixUnitaireHT     Decimal            @default(0) @db.Decimal(12, 4)
+  remisePct          Decimal            @default(0) @db.Decimal(5, 2)
+  tauxTva            Decimal            @default(20) @db.Decimal(5, 2)
+  ecoParticipationHT Decimal            @default(0) @db.Decimal(10, 2) // par unité
+  prixAchatHT        Decimal?           @db.Decimal(12, 4) // pour la marge, jamais imprimé
+  montantHT          Decimal            @default(0) @db.Decimal(14, 2) // quantité × prix remisé + éco-participation
   lignesPreparation  LignePreparation[]
 }
 
 // ---------- Stock : dépôts, mouvements (seule source du stock), numéros de série ----------
 
 model Depot {
-  id         String           @id @default(uuid())
-  code       String           @unique
-  libelle    String
-  actif      Boolean          @default(true)
-  createdAt  DateTime         @default(now())
-  mouvements MouvementStock[]
-  series     NumeroSerie[]
+  id           String             @id @default(uuid())
+  code         String             @unique
+  libelle      String
+  actif        Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  mouvements   MouvementStock[]
+  series       NumeroSerie[]
   preparations OrdrePreparation[]
 }
 
 enum MotifMouvement {
-  RECEPTION    // entrée : achat fournisseur
-  PREPARATION  // sortie : commande client préparée
-  RETOUR       // entrée : retour client
-  TRANSFERT    // sortie d'un dépôt + entrée dans un autre
-  INVENTAIRE   // écart constaté à l'inventaire
-  CASSE        // sortie : matériel cassé, perdu, utilisé en interne
+  RECEPTION // entrée : achat fournisseur
+  PREPARATION // sortie : commande client préparée
+  RETOUR // entrée : retour client
+  TRANSFERT // sortie d'un dépôt + entrée dans un autre
+  INVENTAIRE // écart constaté à l'inventaire
+  CASSE // sortie : matériel cassé, perdu, utilisé en interne
 }
 
 // Mouvements en ajout seul : on ne modifie ni ne supprime un mouvement, on en passe un autre pour corriger.
@@ -286,13 +293,13 @@ model MouvementStock {
   depot          Depot          @relation(fields: [depotId], references: [id])
   quantite       Decimal        @db.Decimal(12, 3) // positive = entrée, négative = sortie
   prixUnitaireHT Decimal?       @db.Decimal(12, 4) // coût d'achat pour la valorisation
-  reference      String?        // n° de BL fournisseur, de commande…
+  reference      String? // n° de BL fournisseur, de commande…
   fournisseurId  String?
-  pieceId        String?        // commande client concernée
+  pieceId        String? // commande client concernée
   preparationId  String?
   numeroSerieId  String?
   numeroSerie    NumeroSerie?   @relation(fields: [numeroSerieId], references: [id])
-  groupe         String?        // relie les deux mouvements d'un transfert ou les lignes d'une réception
+  groupe         String? // relie les deux mouvements d'un transfert ou les lignes d'une réception
   commentaire    String?
   utilisateur    String
 }
@@ -300,23 +307,23 @@ model MouvementStock {
 enum StatutSerie {
   EN_STOCK
   LIVRE
-  HORS_STOCK   // cassé, perdu, utilisé en interne
+  HORS_STOCK // cassé, perdu, utilisé en interne
 }
 
 model NumeroSerie {
-  id            String       @id @default(uuid())
-  articleId     String
-  article       Article      @relation(fields: [articleId], references: [id])
-  numero        String
-  statut        StatutSerie  @default(EN_STOCK)
-  depotId       String?
-  depot         Depot?       @relation(fields: [depotId], references: [id])
-  dateEntree    DateTime     @default(now())
-  dateSortie    DateTime?
-  clientId      String?      // client qui a reçu le matériel
-  pieceId       String?      // commande de livraison
-  finGarantie   DateTime?    // date de sortie + garantie constructeur de l'article
-  mouvements    MouvementStock[]
+  id                String                  @id @default(uuid())
+  articleId         String
+  article           Article                 @relation(fields: [articleId], references: [id])
+  numero            String
+  statut            StatutSerie             @default(EN_STOCK)
+  depotId           String?
+  depot             Depot?                  @relation(fields: [depotId], references: [id])
+  dateEntree        DateTime                @default(now())
+  dateSortie        DateTime?
+  clientId          String? // client qui a reçu le matériel
+  pieceId           String? // commande de livraison
+  finGarantie       DateTime? // date de sortie + garantie constructeur de l'article
+  mouvements        MouvementStock[]
   lignesPreparation LignePreparationSerie[]
 
   @@unique([articleId, numero])
@@ -331,30 +338,30 @@ enum StatutPreparation {
 }
 
 model OrdrePreparation {
-  id          String             @id @default(uuid())
-  numero      String             @unique
-  statut      StatutPreparation  @default(A_PREPARER)
-  date        DateTime           @default(now())
+  id             String             @id @default(uuid())
+  numero         String             @unique
+  statut         StatutPreparation  @default(A_PREPARER)
+  date           DateTime           @default(now())
   dateValidation DateTime?
-  commandeId  String
-  commande    PieceVente         @relation(fields: [commandeId], references: [id])
-  depotId     String
-  depot       Depot              @relation(fields: [depotId], references: [id])
-  commentaire String?
-  lignes      LignePreparation[]
+  commandeId     String
+  commande       PieceVente         @relation(fields: [commandeId], references: [id])
+  depotId        String
+  depot          Depot              @relation(fields: [depotId], references: [id])
+  commentaire    String?
+  lignes         LignePreparation[]
 }
 
 model LignePreparation {
-  id            String           @id @default(uuid())
-  preparationId String
-  preparation   OrdrePreparation @relation(fields: [preparationId], references: [id], onDelete: Cascade)
-  lignePieceId  String
-  lignePiece    LignePiece       @relation(fields: [lignePieceId], references: [id])
-  articleId     String
-  article       Article          @relation(fields: [articleId], references: [id])
-  quantiteDemandee Decimal       @db.Decimal(12, 3)
-  quantitePreparee Decimal       @default(0) @db.Decimal(12, 3)
-  series        LignePreparationSerie[]
+  id               String                  @id @default(uuid())
+  preparationId    String
+  preparation      OrdrePreparation        @relation(fields: [preparationId], references: [id], onDelete: Cascade)
+  lignePieceId     String
+  lignePiece       LignePiece              @relation(fields: [lignePieceId], references: [id])
+  articleId        String
+  article          Article                 @relation(fields: [articleId], references: [id])
+  quantiteDemandee Decimal                 @db.Decimal(12, 3)
+  quantitePreparee Decimal                 @default(0) @db.Decimal(12, 3)
+  series           LignePreparationSerie[]
 }
 
 model LignePreparationSerie {
@@ -369,9 +376,9 @@ model LignePreparationSerie {
 // ---------- Règlements : encaissements, remboursements, compensations ----------
 
 enum SensReglement {
-  ENCAISSEMENT   // le client nous paie (affecté à des factures)
-  REMBOURSEMENT  // nous remboursons le client (affecté à des avoirs)
-  COMPENSATION   // un avoir est imputé sur une facture, sans mouvement d'argent
+  ENCAISSEMENT // le client nous paie (affecté à des factures)
+  REMBOURSEMENT // nous remboursons le client (affecté à des avoirs)
+  COMPENSATION // un avoir est imputé sur une facture, sans mouvement d'argent
 }
 
 enum ModeReglement {
@@ -384,18 +391,18 @@ enum ModeReglement {
 }
 
 model Reglement {
-  id          String        @id @default(uuid())
-  date        DateTime
-  sens        SensReglement
-  mode        ModeReglement
-  montant     Decimal       @db.Decimal(14, 2)
-  clientId    String
-  client      Tiers         @relation(fields: [clientId], references: [id])
-  reference   String?       // n° de chèque, libellé du virement…
-  commentaire String?
-  createdAt   DateTime      @default(now())
+  id           String         @id @default(uuid())
+  date         DateTime
+  sens         SensReglement
+  mode         ModeReglement
+  montant      Decimal        @db.Decimal(14, 2)
+  clientId     String
+  client       Tiers          @relation(fields: [clientId], references: [id])
+  reference    String? // n° de chèque, libellé du virement…
+  commentaire  String?
+  createdAt    DateTime       @default(now())
   affectations Affectation[]
-  export      ElementExport?
+  export       ElementExport?
 }
 
 model Affectation {
@@ -415,23 +422,23 @@ model ParametresComptables {
   journalVentes          String   @default("VT")
   libelleJournalVentes   String   @default("Ventes")
   compteCollectifClients String   @default("411000")
-  comptesVente           Json     // type d'article (STOCKE, SERVICE…) ou LIBRE -> compte de produits
+  comptesVente           Json // type d'article (STOCKE, SERVICE…) ou LIBRE -> compte de produits
   compteEcoParticipation String   @default("707000")
-  comptesTva             Json     // taux (« 20 », « 5.5 ») -> compte de TVA collectée
-  tresorerie             Json     // mode de règlement -> { journal, libelleJournal, compte }
+  comptesTva             Json // taux (« 20 », « 5.5 ») -> compte de TVA collectée
+  tresorerie             Json // mode de règlement -> { journal, libelleJournal, compte }
   updatedAt              DateTime @updatedAt
 }
 
 // Lot d'écritures transmis à la comptabilité. Une facture, un avoir ou un règlement n'est exporté qu'une fois.
 model ExportComptable {
-  id          String   @id @default(uuid())
-  numero      String   @unique // EXP-2026-00001
+  id          String          @id @default(uuid())
+  numero      String          @unique // EXP-2026-00001
   du          DateTime
   au          DateTime
   utilisateur String
   nbEcritures Int
-  totalDebit  Decimal  @db.Decimal(14, 2)
-  createdAt   DateTime @default(now())
+  totalDebit  Decimal         @db.Decimal(14, 2)
+  createdAt   DateTime        @default(now())
   elements    ElementExport[]
 }
 
@@ -461,8 +468,8 @@ model Utilisateur {
   nom                   String
   email                 String?
   role                  RoleUtilisateur
-  droits                String[]        // droits effectifs, cochés par l'administrateur (le rôle sert de modèle)
-  motDePasse            String          // empreinte scrypt, jamais le mot de passe lui-même
+  droits                String[] // droits effectifs, cochés par l'administrateur (le rôle sert de modèle)
+  motDePasse            String // empreinte scrypt, jamais le mot de passe lui-même
   doitChangerMotDePasse Boolean         @default(true)
   actif                 Boolean         @default(true)
   echecsConnexion       Int             @default(0)
@@ -471,6 +478,8 @@ model Utilisateur {
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
   sessions              Session[]
+  opportunites          Opportunite[]
+  activites             Activite[]
 }
 
 model Session {
@@ -483,4 +492,126 @@ model Session {
   navigateur    String?
 
   @@index([utilisateurId])
+}
+
+// ---------- CRM : opportunités, activités, rendez-vous assistés ----------
+
+enum EtapeOpportunite {
+  DECOUVERTE
+  PROPOSITION
+  NEGOCIATION
+  GAGNEE
+  PERDUE
+}
+
+model Opportunite {
+  id                String           @id @default(uuid())
+  tiersId           String
+  tiers             Tiers            @relation(fields: [tiersId], references: [id])
+  titre             String
+  etape             EtapeOpportunite @default(DECOUVERTE)
+  montantEstimeHT   Decimal?         @db.Decimal(14, 2)
+  dateCloturePrevue DateTime?
+  commercialId      String?
+  commercial        Utilisateur?     @relation(fields: [commercialId], references: [id])
+  motifPerte        String?
+  notes             String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  activites         Activite[]
+  devis             PieceVente[]
+}
+
+enum TypeActivite {
+  RDV
+  APPEL
+  EMAIL
+  TACHE
+  NOTE
+}
+
+model Activite {
+  id            String       @id @default(uuid())
+  type          TypeActivite
+  tiersId       String
+  tiers         Tiers        @relation(fields: [tiersId], references: [id])
+  opportuniteId String?
+  opportunite   Opportunite? @relation(fields: [opportuniteId], references: [id])
+  contactId     String?
+  contact       Contact?     @relation(fields: [contactId], references: [id])
+  responsableId String?
+  responsable   Utilisateur? @relation(fields: [responsableId], references: [id])
+  objet         String
+  date          DateTime // date du RDV, de l'appel… ou échéance d'une tâche / relance
+  dureeMinutes  Int?
+  lieu          String? // adresse, ou « Teams »
+  compteRendu   String?
+  faite         Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  session       SessionRDV?
+}
+
+enum ConsentementRDV {
+  ACCORD_ORAL
+  ACCORD_ECRIT
+  REFUS
+}
+
+enum SourceRDV {
+  TRANSCRIPTION_TEAMS
+  TRANSCRIPTION_AUTRE
+  NOTES_COMMERCIAL
+}
+
+enum StatutSessionRDV {
+  EN_COURS // consentement recueilli, texte à fournir
+  ANALYSEE // synthèse et propositions générées par l'IA, à relire
+  VALIDEE // relue par le commercial : devis créé, transcription purgée
+}
+
+// Rendez-vous assisté : consentement tracé, texte analysé par l'IA, propositions relues par le commercial.
+model SessionRDV {
+  id                    String             @id @default(uuid())
+  activiteId            String             @unique
+  activite              Activite           @relation(fields: [activiteId], references: [id], onDelete: Cascade)
+  consentement          ConsentementRDV
+  consentementPersonne  String // qui a donné (ou refusé) son accord
+  consentementLe        DateTime
+  consentementSaisiPar  String
+  source                SourceRDV?
+  transcription         String? // purgée à la validation : seuls la synthèse et les extraits cités restent
+  transcriptionPurgeeLe DateTime?
+  synthese              Json? // contexte, besoins, contraintes, décideurs, objections, prochaines étapes
+  modeleIA              String?
+  statut                StatutSessionRDV   @default(EN_COURS)
+  devisId               String?            @unique
+  devis                 PieceVente?        @relation(fields: [devisId], references: [id])
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  propositions          PropositionLigne[]
+}
+
+enum StatutProposition {
+  PROPOSEE
+  ACCEPTEE
+  MODIFIEE
+  REJETEE
+}
+
+model PropositionLigne {
+  id            String            @id @default(uuid())
+  sessionId     String
+  session       SessionRDV        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  ordre         Int
+  besoin        String
+  extrait       String // passage de la transcription qui justifie la ligne
+  extraitTrouve Boolean // vrai si l'extrait figure bien dans le texte (contrôle anti-invention)
+  articleId     String?
+  article       Article?          @relation(fields: [articleId], references: [id])
+  quantite      Decimal           @default(1) @db.Decimal(12, 3)
+  disponible    Decimal?          @db.Decimal(12, 3) // stock disponible au moment de l'analyse
+  substitutions Json? // articles de la même famille disponibles, en cas de rupture
+  remarque      String?
+  statut        StatutProposition @default(PROPOSEE)
 }

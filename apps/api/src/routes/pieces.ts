@@ -108,9 +108,46 @@ async function preparerLignes(tx: Prisma.TransactionClient, lignes: LigneSaisie[
   });
 }
 
+const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
+export const inclure = { lignes: true, client: { select: { id: true, code: true, raisonSociale: true, emailFacturation: true } }, origine: { select: { id: true, numero: true, type: true } }, suites: { select: { id: true, numero: true, type: true, statut: true } }, affectations: { include: { reglement: { select: { id: true, date: true, sens: true, mode: true, reference: true } } } } } as const;
+
+/** Crée une pièce (devis, commande, facture ou avoir) dans la transaction donnée, avec numéro et journal d'audit. */
+export async function creer(tx: Prisma.TransactionClient, data: z.infer<typeof corpsCreation>, extra: { statut?: StatutPiece; origineId?: string; date?: Date } = {}) {
+  const client = await tx.tiers.findUnique({ where: { id: data.clientId } });
+  if (!client || client.type === "FOURNISSEUR") throw erreur(400, "Client introuvable.");
+  const date = extra.date ?? new Date();
+  const lignes = await preparerLignes(tx, data.lignes);
+  const totaux = calculerTotaux(lignes);
+  const { lignes: _l, ...entete } = data;
+  const p = await tx.pieceVente.create({
+    data: {
+      ...entete,
+      statut: extra.statut ?? (data.type === "COMMANDE" ? "EN_COURS" : "BROUILLON"),
+      // Une facture ou un avoir reçoit son numéro définitif à la validation : en brouillon, numéro provisoire.
+      numero: estFacturation(data.type) ? `PROV-${randomUUID().slice(0, 8).toUpperCase()}` : await prochainNumero(tx, data.type, date),
+      adresseLivraison: data.adresseLivraison !== undefined ? data.adresseLivraison : (estFacturation(data.type) ? [client.adresse, [client.codePostal, client.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null : null),
+      date,
+      dateValidite: data.type === "DEVIS" ? (data.dateValidite ?? new Date(date.getTime() + 30 * 86400_000)) : null,
+      conditionsPaiement: data.conditionsPaiement ?? client.conditionsPaiement,
+      clientNom: client.raisonSociale,
+      clientAdresse: client.adresse,
+      clientCodePostal: client.codePostal,
+      clientVille: client.ville,
+      clientSiren: client.siren,
+      clientTva: client.tvaIntracom,
+      origineId: extra.origineId,
+      totalHT: totaux.totalHT,
+      totalTVA: totaux.totalTVA,
+      totalTTC: totaux.totalTTC,
+      lignes: { create: lignes },
+    },
+    include: inclure,
+  });
+  await journaliser(tx, { utilisateur, action: "creation", objet: "PieceVente", objetId: p.id, apres: p });
+  return p;
+}
+
 export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
-  const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
-  const inclure = { lignes: true, client: { select: { id: true, code: true, raisonSociale: true, emailFacturation: true } }, origine: { select: { id: true, numero: true, type: true } }, suites: { select: { id: true, numero: true, type: true, statut: true } }, affectations: { include: { reglement: { select: { id: true, date: true, sens: true, mode: true, reference: true } } } } } as const;
 
   app.get("/api/pieces", async (req) => {
     const { type, statut, q, clientId, impayees } = z
@@ -142,41 +179,6 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
     const societe = await prisma.societe.findFirst();
     return { ...presenter(p), emetteur: societe };
   });
-
-  async function creer(tx: Prisma.TransactionClient, data: z.infer<typeof corpsCreation>, extra: { statut?: StatutPiece; origineId?: string; date?: Date } = {}) {
-    const client = await tx.tiers.findUnique({ where: { id: data.clientId } });
-    if (!client || client.type === "FOURNISSEUR") throw erreur(400, "Client introuvable.");
-    const date = extra.date ?? new Date();
-    const lignes = await preparerLignes(tx, data.lignes);
-    const totaux = calculerTotaux(lignes);
-    const { lignes: _l, ...entete } = data;
-    const p = await tx.pieceVente.create({
-      data: {
-        ...entete,
-        statut: extra.statut ?? (data.type === "COMMANDE" ? "EN_COURS" : "BROUILLON"),
-        // Une facture ou un avoir reçoit son numéro définitif à la validation : en brouillon, numéro provisoire.
-        numero: estFacturation(data.type) ? `PROV-${randomUUID().slice(0, 8).toUpperCase()}` : await prochainNumero(tx, data.type, date),
-        adresseLivraison: data.adresseLivraison !== undefined ? data.adresseLivraison : (estFacturation(data.type) ? [client.adresse, [client.codePostal, client.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null : null),
-        date,
-        dateValidite: data.type === "DEVIS" ? (data.dateValidite ?? new Date(date.getTime() + 30 * 86400_000)) : null,
-        conditionsPaiement: data.conditionsPaiement ?? client.conditionsPaiement,
-        clientNom: client.raisonSociale,
-        clientAdresse: client.adresse,
-        clientCodePostal: client.codePostal,
-        clientVille: client.ville,
-        clientSiren: client.siren,
-        clientTva: client.tvaIntracom,
-        origineId: extra.origineId,
-        totalHT: totaux.totalHT,
-        totalTVA: totaux.totalTVA,
-        totalTTC: totaux.totalTTC,
-        lignes: { create: lignes },
-      },
-      include: inclure,
-    });
-    await journaliser(tx, { utilisateur, action: "creation", objet: "PieceVente", objetId: p.id, apres: p });
-    return p;
-  }
 
   app.post("/api/pieces", async (req, reply) => {
     const data = corpsCreation.parse(req.body);

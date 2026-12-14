@@ -3,7 +3,7 @@
 export const DROITS = {
   clients: "Clients et prospects (créer, modifier, importer)",
   catalogue: "Catalogue articles et assistant IA",
-  ventes: "Devis, commandes et factures en brouillon",
+  ventes: "Devis, commandes, factures en brouillon et CRM (opportunités, rendez-vous)",
   facturation: "Valider les factures et avoirs, saisir les règlements",
   stock: "Stock, réceptions, inventaires et préparations",
   comptabilite: "Export comptable et paramétrage des comptes",
@@ -40,6 +40,7 @@ export function droitRequis(methode: string, url: string): Droit | null {
   if (/^\/api\/pieces\/[^/]+\/(valider|avoir|imputer)$/.test(chemin)) return "facturation";
   if (/^\/api\/pieces\/[^/]+\/preparations$/.test(chemin)) return "stock";
   if (chemin.startsWith("/api/pieces")) return "ventes";
+  if (/^\/api\/(opportunites|activites|rdv|crm)/.test(chemin)) return "ventes"; // CRM et rendez-vous assistés
   if (/^\/api\/(stock|depots|series|preparations)/.test(chemin)) return "stock";
   return "administration"; // toute écriture non prévue ici est réservée à l'administrateur
 }

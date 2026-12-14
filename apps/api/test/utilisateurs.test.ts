@@ -44,6 +44,8 @@ describe("règles", () => {
     expect(droitRequis("GET", "/api/comptabilite/exports")).toBe("comptabilite");
     expect(droitRequis("GET", "/api/utilisateurs")).toBe("administration");
     expect(droitRequis("POST", "/api/inconnue")).toBe("administration");
+    expect(droitRequis("POST", "/api/rdv/x/analyser")).toBe("ventes");
+    expect(droitRequis("GET", "/api/opportunites")).toBeNull();
   });
   it("mot de passe", async () => {
     expect(problemeMotDePasse("court1!", "paul")).toMatch(/12/);

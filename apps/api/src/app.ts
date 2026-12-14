@@ -11,9 +11,11 @@ import { routesStock } from "./routes/stock.js";
 import { routesPreparations } from "./routes/preparations.js";
 import { routesComptabilite } from "./routes/comptabilite.js";
 import { controleAcces, routesUtilisateurs } from "./routes/utilisateurs.js";
+import { routesCrm } from "./routes/crm.js";
+import { analyseurParDefaut, type AnalyseurRDV } from "./ia/analyseRdv.js";
 import { fournisseurParDefaut, type FournisseurIA } from "./ia/propositionArticle.js";
 
-export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA; sansAuthentification?: boolean } = {}) {
+export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA; analyseur?: AnalyseurRDV; sansAuthentification?: boolean } = {}) {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
   app.register(cors, { origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" });
   app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
@@ -49,6 +51,7 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   app.register(async (scope) => routesPreparations(scope, prisma));
   app.register(async (scope) => routesComptabilite(scope, prisma));
   app.register(async (scope) => routesUtilisateurs(scope, prisma));
+  app.register(async (scope) => routesCrm(scope, prisma, options.analyseur ?? analyseurParDefaut()));
   app.register(async (scope) => routesArticles(scope, prisma, options.ia ?? fournisseurParDefaut()));
   return app;
 }
