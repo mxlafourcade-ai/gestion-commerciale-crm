@@ -11,6 +11,16 @@ import { IAIndisponible, IANonConfiguree } from "../ia/propositionArticle.js";
 import type { AnalyseurRDV } from "../ia/analyseRdv.js";
 import { creer, presenter } from "./pieces.js";
 import { purgerAudioSession } from "../audioStore.js";
+import { societeActive } from "../societes.js";
+
+/** Le CRM (opportunités, activités, RDV) est propre à la société active ; les clients sont ceux de son référentiel. */
+const maSociete = () => ({ societeId: societeActive().id });
+const sessionDeLaSociete = (sid: string): Prisma.SessionRDVWhereInput => ({ id: sid, activite: maSociete() });
+
+async function verifierTiers(tx: Prisma.TransactionClient | PrismaClient, tiersId: string) {
+  const t = await tx.tiers.findFirst({ where: { id: tiersId, societeId: societeActive().idClients }, select: { id: true } });
+  if (!t) throw erreur(400, "Client introuvable.");
+}
 
 const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
 const id = z.object({ id: z.string().uuid() });
@@ -50,9 +60,9 @@ const presenterOpportunite = <T extends { montantEstimeHT: Prisma.Decimal | null
 /** Disponible (en stock moins réservé par les commandes en cours) des articles stockés. */
 async function disponibilites(tx: Prisma.TransactionClient | PrismaClient, articleIds: string[]) {
   const [sommes, lignes] = await Promise.all([
-    tx.mouvementStock.groupBy({ by: ["articleId"], where: { articleId: { in: articleIds } }, _sum: { quantite: true } }),
+    tx.mouvementStock.groupBy({ by: ["articleId"], where: { articleId: { in: articleIds }, depot: { societeId: societeActive().idStock } }, _sum: { quantite: true } }),
     tx.lignePiece.findMany({
-      where: { type: "ARTICLE", articleId: { in: articleIds }, piece: { type: "COMMANDE", statut: "EN_COURS" } },
+      where: { type: "ARTICLE", articleId: { in: articleIds }, piece: { type: "COMMANDE", statut: "EN_COURS", societeId: { in: societeActive().societesDuStock } } },
       select: { articleId: true, quantite: true, lignesPreparation: { where: { preparation: { statut: "VALIDEE" } }, select: { quantitePreparee: true } } },
     }),
   ]);
@@ -88,7 +98,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
   app.get("/api/opportunites", async (req) => {
     const q = z.object({ etape: z.enum(ETAPES).optional(), tiersId: z.string().uuid().optional(), commercialId: z.string().uuid().optional(), ouvertes: z.enum(["oui"]).optional() }).parse(req.query);
     const liste = await prisma.opportunite.findMany({
-      where: { etape: q.etape ?? (q.ouvertes ? { notIn: ["GAGNEE", "PERDUE"] } : undefined), tiersId: q.tiersId, commercialId: q.commercialId },
+      where: { ...maSociete(), etape: q.etape ?? (q.ouvertes ? { notIn: ["GAGNEE", "PERDUE"] } : undefined), tiersId: q.tiersId, commercialId: q.commercialId },
       orderBy: [{ dateCloturePrevue: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
       take: 500,
       include: { tiers: { select: { id: true, code: true, raisonSociale: true } }, commercial: { select: { id: true, nom: true } }, _count: { select: { activites: true, devis: true } } },
@@ -101,7 +111,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
     const debutAnnee = new Date(new Date().getFullYear(), 0, 1);
     const g = await prisma.opportunite.groupBy({
       by: ["etape"],
-      where: { OR: [{ etape: { in: ["DECOUVERTE", "PROPOSITION", "NEGOCIATION"] } }, { updatedAt: { gte: debutAnnee } }] },
+      where: { ...maSociete(), OR: [{ etape: { in: ["DECOUVERTE", "PROPOSITION", "NEGOCIATION"] } }, { updatedAt: { gte: debutAnnee } }] },
       _count: true,
       _sum: { montantEstimeHT: true },
     });
@@ -110,8 +120,8 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
 
   app.get("/api/opportunites/:id", async (req) => {
     const { id: oid } = id.parse(req.params);
-    const o = await prisma.opportunite.findUnique({
-      where: { id: oid },
+    const o = await prisma.opportunite.findFirst({
+      where: { id: oid, ...maSociete() },
       include: {
         tiers: { select: { id: true, code: true, raisonSociale: true } },
         commercial: { select: { id: true, nom: true } },
@@ -126,7 +136,8 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
   app.post("/api/opportunites", async (req, reply) => {
     const data = champsOpportunite.partial({ etape: true, montantEstimeHT: true, dateCloturePrevue: true, commercialId: true, motifPerte: true, notes: true }).parse(req.body);
     const o = await prisma.$transaction(async (tx) => {
-      const o = await tx.opportunite.create({ data: { ...data, commercialId: data.commercialId !== undefined ? data.commercialId : (utilisateurCourant()?.id ?? null) } });
+      await verifierTiers(tx, data.tiersId);
+      const o = await tx.opportunite.create({ data: { ...data, ...maSociete(), commercialId: data.commercialId !== undefined ? data.commercialId : (utilisateurCourant()?.id ?? null) } });
       await journaliser(tx, { utilisateur, action: "creation", objet: "Opportunite", objetId: o.id, apres: o });
       return o;
     });
@@ -137,12 +148,13 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
     const { id: oid } = id.parse(req.params);
     const data = champsOpportunite.partial().parse(req.body);
     if (data.etape === "PERDUE" && !data.motifPerte) {
-      const avant = await prisma.opportunite.findUnique({ where: { id: oid }, select: { motifPerte: true } });
+      const avant = await prisma.opportunite.findFirst({ where: { id: oid, ...maSociete() }, select: { motifPerte: true } });
       if (!avant?.motifPerte) throw erreur(400, "Indiquez le motif de la perte (prix, délai, concurrent…).");
     }
     return prisma.$transaction(async (tx) => {
-      const avant = await tx.opportunite.findUnique({ where: { id: oid } });
+      const avant = await tx.opportunite.findFirst({ where: { id: oid, ...maSociete() } });
       if (!avant) throw erreur(404, "Opportunité introuvable.");
+      if (data.tiersId) await verifierTiers(tx, data.tiersId);
       const o = await tx.opportunite.update({ where: { id: oid }, data });
       await journaliser(tx, { utilisateur, action: "modification", objet: "Opportunite", objetId: oid, avant, apres: o });
       return presenterOpportunite(o);
@@ -164,6 +176,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
     const moi = utilisateurCourant();
     const liste = await prisma.activite.findMany({
       where: {
+        ...maSociete(),
         tiersId: q.tiersId,
         opportuniteId: q.opportuniteId,
         type: q.type,
@@ -186,8 +199,8 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
 
   app.get("/api/activites/:id", async (req) => {
     const { id: aid } = id.parse(req.params);
-    const a = await prisma.activite.findUnique({
-      where: { id: aid },
+    const a = await prisma.activite.findFirst({
+      where: { id: aid, ...maSociete() },
       include: { tiers: { select: { id: true, code: true, raisonSociale: true } }, opportunite: { select: { id: true, titre: true } }, contact: { select: { id: true, nom: true } }, responsable: { select: { id: true, nom: true } }, session: { select: { id: true, statut: true } } },
     });
     if (!a) throw erreur(404, "Activité introuvable.");
@@ -195,13 +208,13 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
   });
 
   /** Comptes actifs (id et nom seulement), pour confier une activité ou une opportunité à un collègue. */
-  app.get("/api/crm/equipe", async () => prisma.utilisateur.findMany({ where: { actif: true }, orderBy: { nom: "asc" }, select: { id: true, nom: true } }));
+  app.get("/api/crm/equipe", async () => prisma.utilisateur.findMany({ where: { actif: true, societes: { some: { id: societeActive().id } } }, orderBy: { nom: "asc" }, select: { id: true, nom: true } }));
 
   app.post("/api/activites", async (req, reply) => {
     const data = champsActivite.partial({ opportuniteId: true, contactId: true, responsableId: true, dureeMinutes: true, lieu: true, compteRendu: true, faite: true, outlookEventId: true, teamsJoinUrl: true }).parse(req.body);
     const a = await prisma.$transaction(async (tx) => {
       await verifierLiens(tx, data);
-      const a = await tx.activite.create({ data: { ...data, responsableId: data.responsableId !== undefined ? data.responsableId : (utilisateurCourant()?.id ?? null) } });
+      const a = await tx.activite.create({ data: { ...data, ...maSociete(), responsableId: data.responsableId !== undefined ? data.responsableId : (utilisateurCourant()?.id ?? null) } });
       await journaliser(tx, { utilisateur, action: "creation", objet: "Activite", objetId: a.id, apres: a });
       return a;
     });
@@ -212,7 +225,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
     const { id: aid } = id.parse(req.params);
     const data = champsActivite.partial().parse(req.body);
     return prisma.$transaction(async (tx) => {
-      const avant = await tx.activite.findUnique({ where: { id: aid } });
+      const avant = await tx.activite.findFirst({ where: { id: aid, ...maSociete() } });
       if (!avant) throw erreur(404, "Activité introuvable.");
       // Les liens gardés doivent rester cohérents avec le client, même s'ils ne sont pas renvoyés.
       await verifierLiens(tx, {
@@ -227,8 +240,9 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
   });
 
   async function verifierLiens(tx: Prisma.TransactionClient, d: { tiersId: string; opportuniteId?: string | null; contactId?: string | null }) {
+    await verifierTiers(tx, d.tiersId);
     if (d.opportuniteId) {
-      const o = await tx.opportunite.findUnique({ where: { id: d.opportuniteId }, select: { tiersId: true } });
+      const o = await tx.opportunite.findFirst({ where: { id: d.opportuniteId, ...maSociete() }, select: { tiersId: true } });
       if (!o || o.tiersId !== d.tiersId) throw erreur(400, "L'opportunité n'appartient pas à ce client.");
     }
     if (d.contactId) {
@@ -241,14 +255,16 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
 
   app.get("/api/crm/clients/:id", async (req) => {
     const { id: tid } = id.parse(req.params);
-    const client = await prisma.tiers.findUnique({ where: { id: tid }, include: { contacts: true } });
+    const client = await prisma.tiers.findFirst({ where: { id: tid, societeId: societeActive().idClients }, include: { contacts: true } });
     if (!client) throw erreur(404, "Client introuvable.");
     const dans90j = new Date(Date.now() + 90 * 86400_000);
+    // Parc : matériel livré à ce client par les commandes de la société active.
+    const commandes = (await prisma.pieceVente.findMany({ where: { clientId: tid, ...maSociete() }, select: { id: true } })).map((p) => p.id);
     const [pieces, opportunites, activites, parc] = await Promise.all([
-      prisma.pieceVente.findMany({ where: { clientId: tid, statut: { not: "ANNULEE" } }, orderBy: { date: "desc" }, take: 50, select: { id: true, type: true, numero: true, statut: true, date: true, objet: true, totalHT: true, totalTTC: true } }),
-      prisma.opportunite.findMany({ where: { tiersId: tid }, orderBy: { updatedAt: "desc" }, take: 50 }),
-      prisma.activite.findMany({ where: { tiersId: tid }, orderBy: { date: "desc" }, take: 100, include: { responsable: { select: { nom: true } }, session: { select: { id: true, statut: true } } } }),
-      prisma.numeroSerie.findMany({ where: { clientId: tid, statut: "LIVRE" }, orderBy: { finGarantie: "asc" }, include: { article: { select: { code: true, designation: true } } } }),
+      prisma.pieceVente.findMany({ where: { clientId: tid, ...maSociete(), statut: { not: "ANNULEE" } }, orderBy: { date: "desc" }, take: 50, select: { id: true, type: true, numero: true, statut: true, date: true, objet: true, totalHT: true, totalTTC: true } }),
+      prisma.opportunite.findMany({ where: { tiersId: tid, ...maSociete() }, orderBy: { updatedAt: "desc" }, take: 50 }),
+      prisma.activite.findMany({ where: { tiersId: tid, ...maSociete() }, orderBy: { date: "desc" }, take: 100, include: { responsable: { select: { nom: true } }, session: { select: { id: true, statut: true } } } }),
+      prisma.numeroSerie.findMany({ where: { clientId: tid, statut: "LIVRE", pieceId: { in: commandes } }, orderBy: { finGarantie: "asc" }, include: { article: { select: { code: true, designation: true } } } }),
     ]);
     return {
       client,
@@ -268,7 +284,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
     const { id: aid } = id.parse(req.params);
     const data = z.object({ consentement: z.enum(["ACCORD_ORAL", "ACCORD_ECRIT", "REFUS"]), consentementPersonne: z.string().trim().min(2).max(200) }).parse(req.body);
     const s = await prisma.$transaction(async (tx) => {
-      const a = await tx.activite.findUnique({ where: { id: aid }, include: { session: true } });
+      const a = await tx.activite.findFirst({ where: { id: aid, ...maSociete() }, include: { session: true } });
       if (!a || a.type !== "RDV") throw erreur(404, "Rendez-vous introuvable.");
       if (a.session) throw erreur(409, "Le consentement de ce rendez-vous est déjà enregistré.");
       const s = await tx.sessionRDV.create({ data: { activiteId: aid, ...data, consentementLe: new Date(), consentementSaisiPar: utilisateurCourant()?.identifiant ?? utilisateur }, include: inclureSession });
@@ -280,7 +296,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
 
   app.get("/api/rdv/:id", async (req) => {
     const { id: sid } = id.parse(req.params);
-    const s = await prisma.sessionRDV.findUnique({ where: { id: sid }, include: inclureSession });
+    const s = await prisma.sessionRDV.findFirst({ where: sessionDeLaSociete(sid), include: inclureSession });
     if (!s) throw erreur(404, "Rendez-vous introuvable.");
     return presenterSession(s);
   });
@@ -299,13 +315,13 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
   app.post("/api/rdv/:id/analyser", async (req, reply) => {
     const { id: sid } = id.parse(req.params);
     const data = z.object({ source: z.enum(["TRANSCRIPTION_TEAMS", "TRANSCRIPTION_AUTRE", "NOTES_COMMERCIAL"]), texte: z.string().trim().min(20, "Texte trop court pour une analyse.").max(200_000) }).parse(req.body);
-    const s = await prisma.sessionRDV.findUnique({ where: { id: sid }, include: { activite: { include: { tiers: true } } } });
+    const s = await prisma.sessionRDV.findFirst({ where: sessionDeLaSociete(sid), include: { activite: { include: { tiers: true } } } });
     if (!s) throw erreur(404, "Rendez-vous introuvable.");
     if (s.statut === "VALIDEE") throw erreur(409, "Ce rendez-vous est déjà validé.");
     if (s.consentement === "REFUS" && data.source !== "NOTES_COMMERCIAL") {
       throw erreur(409, "Le client a refusé l'enregistrement : seules les notes du commercial peuvent être analysées.");
     }
-    const articles = await prisma.article.findMany({ where: { actif: true }, include: { famille: { select: { code: true, libelle: true } } } });
+    const articles = await prisma.article.findMany({ where: { actif: true, societeId: societeActive().idCatalogue }, include: { famille: { select: { code: true, libelle: true } } } });
     const stockes = articles.filter((a) => a.type === "STOCKE").map((a) => a.id);
     const dispo = await disponibilites(prisma, stockes);
     let analyse;
@@ -371,11 +387,11 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
     const { id: sid, pid } = z.object({ id: z.string().uuid(), pid: z.string().uuid() }).parse(req.params);
     const data = z.object({ statut: z.enum(["PROPOSEE", "ACCEPTEE", "MODIFIEE", "REJETEE"]).optional(), articleId: z.string().uuid().nullable().optional(), quantite: z.number().positive().max(100_000).optional() }).parse(req.body);
     return prisma.$transaction(async (tx) => {
-      const p = await tx.propositionLigne.findUnique({ where: { id: pid }, include: { session: { select: { statut: true } } } });
+      const p = await tx.propositionLigne.findFirst({ where: { id: pid, session: sessionDeLaSociete(sid) }, include: { session: { select: { statut: true } } } });
       if (!p || p.sessionId !== sid) throw erreur(404, "Ligne proposée introuvable.");
       if (p.session.statut === "VALIDEE") throw erreur(409, "Ce rendez-vous est déjà validé.");
       if (data.articleId) {
-        const a = await tx.article.findUnique({ where: { id: data.articleId }, select: { actif: true } });
+        const a = await tx.article.findFirst({ where: { id: data.articleId, societeId: societeActive().idCatalogue }, select: { actif: true } });
         if (!a?.actif) throw erreur(400, "Article introuvable ou inactif.");
       }
       const modifie = (data.articleId !== undefined && data.articleId !== p.articleId) || (data.quantite !== undefined && data.quantite !== Number(p.quantite));
@@ -397,7 +413,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
       taches: z.array(z.object({ objet: z.string().trim().min(1).max(200), date: z.coerce.date() })).max(20),
     }).parse(req.body);
     const r = await prisma.$transaction(async (tx) => {
-      const s = await tx.sessionRDV.findUnique({ where: { id: sid }, include: { activite: true, propositions: { orderBy: { ordre: "asc" }, include: { article: true } } } });
+      const s = await tx.sessionRDV.findFirst({ where: sessionDeLaSociete(sid), include: { activite: true, propositions: { orderBy: { ordre: "asc" }, include: { article: true } } } });
       if (!s) throw erreur(404, "Rendez-vous introuvable.");
       if (s.statut !== "ANALYSEE") throw erreur(409, s.statut === "VALIDEE" ? "Ce rendez-vous est déjà validé." : "Analysez d'abord le rendez-vous.");
       const retenues = s.propositions.filter((p) => (p.statut === "ACCEPTEE" || p.statut === "MODIFIEE") && p.article);
@@ -425,7 +441,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
         if (s.activite.opportuniteId) await tx.pieceVente.update({ where: { id: devis.id }, data: { opportuniteId: s.activite.opportuniteId } });
       }
       for (const t of data.taches) {
-        await tx.activite.create({ data: { type: "TACHE", tiersId: s.activite.tiersId, opportuniteId: s.activite.opportuniteId, responsableId: utilisateurCourant()?.id ?? s.activite.responsableId, objet: t.objet, date: t.date } });
+        await tx.activite.create({ data: { ...maSociete(), type: "TACHE", tiersId: s.activite.tiersId, opportuniteId: s.activite.opportuniteId, responsableId: utilisateurCourant()?.id ?? s.activite.responsableId, objet: t.objet, date: t.date } });
       }
       const maj = await tx.sessionRDV.update({
         where: { id: sid },
@@ -443,11 +459,11 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
   // ---------- Indicateurs ----------
 
   app.get("/api/crm/indicateurs", async () => {
-    const sessions = await prisma.sessionRDV.findMany({ where: { statut: "VALIDEE" }, include: { activite: { select: { date: true } }, devis: { select: { createdAt: true } }, propositions: { select: { statut: true } } } });
+    const sessions = await prisma.sessionRDV.findMany({ where: { statut: "VALIDEE", activite: maSociete() }, include: { activite: { select: { date: true } }, devis: { select: { createdAt: true } }, propositions: { select: { statut: true } } } });
     const delais = sessions.filter((s) => s.devis).map((s) => Math.max(0, (s.devis!.createdAt.getTime() - s.activite.date.getTime()) / 3600_000));
     const lignes = sessions.flatMap((s) => s.propositions);
     const gardees = lignes.filter((l) => l.statut === "ACCEPTEE" || l.statut === "MODIFIEE").length;
-    const devis = await prisma.pieceVente.groupBy({ by: ["statut"], where: { type: "DEVIS", statut: { in: ["ACCEPTE", "REFUSE"] } }, _count: true });
+    const devis = await prisma.pieceVente.groupBy({ by: ["statut"], where: { ...maSociete(), type: "DEVIS", statut: { in: ["ACCEPTE", "REFUSE"] } }, _count: true });
     const acceptes = devis.find((d) => d.statut === "ACCEPTE")?._count ?? 0;
     const refuses = devis.find((d) => d.statut === "REFUSE")?._count ?? 0;
     return {
@@ -461,7 +477,7 @@ export function routesCrm(app: FastifyInstance, prisma: PrismaClient, analyseur:
   // Le devis créé est renvoyé tel que la gestion commerciale le présente.
   app.get("/api/rdv/:id/devis", async (req) => {
     const { id: sid } = id.parse(req.params);
-    const s = await prisma.sessionRDV.findUnique({ where: { id: sid }, select: { devis: { include: { lignes: true } } } });
+    const s = await prisma.sessionRDV.findFirst({ where: sessionDeLaSociete(sid), select: { devis: { include: { lignes: true } } } });
     if (!s?.devis) throw erreur(404, "Aucun devis pour ce rendez-vous.");
     return presenter(s.devis);
   });

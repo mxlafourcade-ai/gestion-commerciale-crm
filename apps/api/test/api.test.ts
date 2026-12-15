@@ -56,7 +56,7 @@ describe("API clients", () => {
     const m = await app.inject({ method: "PUT", url: `/api/clients/${id}`, payload: { ville: "Pompaire" } });
     expect(m.json()).toMatchObject({ ville: "Pompaire", intraGroupe: true, type: "CLIENT", pays: "France" });
     const journal = await prisma.journalAudit.findMany({ orderBy: { id: "asc" } });
-    expect(journal).toHaveLength(3);
+    expect(journal.filter((j) => j.objet === "Tiers")).toHaveLength(3); // import, création, modification (plus la création de la société)
     expect(verifierChaine(journal.map((j) => ({ ...j, horodatage: j.horodatage.toISOString(), avant: j.avant ?? undefined, apres: j.apres ?? undefined })))).toBe(-1);
   });
 

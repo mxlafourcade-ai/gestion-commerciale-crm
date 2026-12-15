@@ -98,6 +98,58 @@ function Marque() {
   );
 }
 
+/**
+ * Société de travail, sous la marque. Avec plusieurs sociétés autorisées, une liste permet d'en changer :
+ * la session est relue et toutes les pages repartent dans la nouvelle société.
+ */
+function SelecteurSociete() {
+  const { societe, societes, changerSociete } = useSession();
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  if (!societe) return <p className="societe-active societe-absente">Aucune société autorisée</p>;
+  if (societes.length < 2)
+    return (
+      <div className="societe-active" title={`Société de travail : ${societe.raisonSociale}`}>
+        <span className="societe-code">{societe.code}</span>
+        <span className="societe-nom">{societe.raisonSociale}</span>
+      </div>
+    );
+  return (
+    <div className="selecteur-societe">
+      <label htmlFor="choix-societe" className="selecteur-societe-titre">
+        Société de travail
+      </label>
+      <select
+        id="choix-societe"
+        value={societe.id}
+        disabled={enCours}
+        onChange={async (e) => {
+          setEnCours(true);
+          setErreur(null);
+          try {
+            await changerSociete(e.target.value);
+          } catch (err) {
+            setErreur(err instanceof Error ? err.message : "Changement de société impossible.");
+          } finally {
+            setEnCours(false);
+          }
+        }}
+      >
+        {societes.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.code} — {s.raisonSociale}
+          </option>
+        ))}
+      </select>
+      {erreur && (
+        <p className="selecteur-societe-erreur" role="alert">
+          {erreur}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Menu principal à gauche, rangé par métier ; sur petit écran il se replie derrière un bouton « Menu ». */
 export function BarreLaterale() {
   const { pathname } = useLocation();
@@ -124,7 +176,10 @@ export function BarreLaterale() {
       </div>
       <button type="button" className={`voile-menu${ouverte ? " visible" : ""}`} aria-label="Fermer le menu" tabIndex={-1} onClick={() => setOuverte(false)} />
       <aside id="barre-laterale" className={`barre-laterale${ouverte ? " ouverte" : ""}`}>
-        <Marque />
+        <div className="entete-barre">
+          <Marque />
+          <SelecteurSociete />
+        </div>
         <nav className="menu-principal" aria-label="Menu principal">
           <div className="groupe-menu">
             <span className="groupe-menu-titre">Ventes</span>

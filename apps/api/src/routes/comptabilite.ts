@@ -5,6 +5,8 @@ import { z } from "zod";
 import { journaliser } from "../auditStore.js";
 import { utilisateurCourant } from "../auth/contexte.js";
 import { erreur } from "../stockStore.js";
+import { parametresSociete, societeActive } from "../societes.js";
+import { incrementerCompteur } from "./pieces.js";
 import {
   AnomalieComptable, ecrituresPiece, ecrituresReglement, encoderWindows, fichierFEC, fichierSage, jourParis, totalDebit,
   type Ecriture, type Parametres,
@@ -39,10 +41,9 @@ function bornes(du: string, au: string) {
   return { large: { gte: new Date(debut.getTime() - 86400_000), lt: new Date(fin.getTime() + 2 * 86400_000) }, dansPeriode };
 }
 
+/** Paramétrage comptable de la société active (créé avec les valeurs par défaut s'il manque). */
 export async function lireParametres(tx: Tx): Promise<Parametres> {
-  const p = await tx.parametresComptables.findUnique({ where: { id: "PRINCIPAL" } });
-  if (!p) throw erreur(409, "Paramétrage comptable absent : appliquer les migrations.");
-  return p as unknown as Parametres;
+  return (await parametresSociete(tx, societeActive().id)) as unknown as Parametres;
 }
 
 /** Factures, avoirs validés et règlements de la période, pas encore exportés (ou ceux d'un lot donné). */
@@ -51,14 +52,15 @@ async function charger(tx: Tx, filtre: { du: string; au: string } | { exportId: 
   let wherePiece: Prisma.PieceVenteWhereInput;
   let whereReglement: Prisma.ReglementWhereInput;
   let garder = (_d: Date) => true;
+  const societeId = societeActive().id; // comptabilité propre à chaque société
   if ("exportId" in filtre) {
-    wherePiece = { export: { exportId: filtre.exportId } };
-    whereReglement = { export: { exportId: filtre.exportId } };
+    wherePiece = { societeId, export: { exportId: filtre.exportId } };
+    whereReglement = { societeId, export: { exportId: filtre.exportId } };
   } else {
     const b = bornes(filtre.du, filtre.au);
     garder = b.dansPeriode;
-    wherePiece = { type: { in: ["FACTURE", "AVOIR"] }, statut: "VALIDEE", date: b.large, export: null };
-    whereReglement = { date: b.large, export: null, sens: { not: "COMPENSATION" } };
+    wherePiece = { societeId, type: { in: ["FACTURE", "AVOIR"] }, statut: "VALIDEE", date: b.large, export: null };
+    whereReglement = { societeId, date: b.large, export: null, sens: { not: "COMPENSATION" } };
   }
   const pieces = (await tx.pieceVente.findMany({
     where: wherePiece,
@@ -123,9 +125,9 @@ export function routesComptabilite(app: FastifyInstance, prisma: PrismaClient) {
   app.put("/api/comptabilite/parametres", async (req) => {
     const data = schemaParametres.parse(req.body);
     return prisma.$transaction(async (tx) => {
-      const avant = await lireParametres(tx);
-      const apres = await tx.parametresComptables.update({ where: { id: "PRINCIPAL" }, data: data as Prisma.ParametresComptablesUpdateInput });
-      await journaliser(tx, { utilisateur, action: "modification", objet: "ParametresComptables", objetId: "PRINCIPAL", avant, apres });
+      const avant = await parametresSociete(tx, societeActive().id);
+      const apres = await tx.parametresComptables.update({ where: { id: avant.id }, data: data as Prisma.ParametresComptablesUpdateInput });
+      await journaliser(tx, { utilisateur, action: "modification", objet: "ParametresComptables", objetId: avant.id, avant, apres });
       return apres;
     });
   });
@@ -153,11 +155,10 @@ export function routesComptabilite(app: FastifyInstance, prisma: PrismaClient) {
       if (anomalies.length) throw erreur(409, `Export impossible : ${anomalies.join(" ")}`);
       if (!pieces.length && !reglements.length) throw erreur(409, "Rien à exporter sur cette période : tout a déjà été transmis.");
       const annee = new Date().getFullYear();
-      const [{ valeur }] = await tx.$queryRaw<{ valeur: number }[]>`
-        INSERT INTO "Compteur" ("cle", "valeur") VALUES (${`EXPORT-${annee}`}, 1)
-        ON CONFLICT ("cle") DO UPDATE SET "valeur" = "Compteur"."valeur" + 1 RETURNING "valeur"`;
+      const valeur = await incrementerCompteur(tx, `EXPORT-${annee}`);
       const lot = await tx.exportComptable.create({
         data: {
+          societeId: societeActive().id,
           numero: `EXP-${annee}-${String(valeur).padStart(5, "0")}`,
           du: new Date(`${q.du}T00:00:00Z`),
           au: new Date(`${q.au}T00:00:00Z`),
@@ -174,7 +175,7 @@ export function routesComptabilite(app: FastifyInstance, prisma: PrismaClient) {
   });
 
   app.get("/api/comptabilite/exports", async () => {
-    const lots = await prisma.exportComptable.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { _count: { select: { elements: true } } } });
+    const lots = await prisma.exportComptable.findMany({ where: { societeId: societeActive().id }, orderBy: { createdAt: "desc" }, take: 200, include: { _count: { select: { elements: true } } } });
     return lots.map((l) => ({ ...l, totalDebit: Number(l.totalDebit) }));
   });
 
@@ -182,10 +183,10 @@ export function routesComptabilite(app: FastifyInstance, prisma: PrismaClient) {
   app.get("/api/comptabilite/exports/:id/fichier", async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { format } = z.object({ format: z.enum(["fec", "sage"]) }).parse(req.query);
-    const lot = await prisma.exportComptable.findUnique({ where: { id } });
+    const lot = await prisma.exportComptable.findFirst({ where: { id, societeId: societeActive().id } });
     if (!lot) throw erreur(404, "Export introuvable.");
     const { ecritures } = await charger(prisma, { exportId: id });
-    const societe = await prisma.societe.findFirst({ select: { siren: true } });
+    const societe = await prisma.societe.findUnique({ where: { id: societeActive().id }, select: { siren: true } }); // SIREN de la société active
     const fin = jourParis(lot.au);
     const nom = format === "fec"
       ? `${societe?.siren ?? ""}FEC${fin.a}${fin.m}${fin.j}.txt`

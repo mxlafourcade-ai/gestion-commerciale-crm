@@ -4,12 +4,15 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { journaliser } from "../auditStore.js";
 import { erreur } from "../stockStore.js";
+import { societeActive } from "../societes.js";
 import { enregistrerAudio, lireAudio, purgerAudioSession, purgerAudiosAnciens, supprimerFichierAudio } from "../audioStore.js";
 import { ChiffrementNonConfigure } from "../securite/chiffrement.js";
 import { TranscriptionIndisponible, TranscriptionNonConfiguree, type Transcripteur } from "../ia/transcription.js";
 
 const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
 const id = z.object({ id: z.string().uuid() });
+/** Session de RDV de la société active (404 sinon). */
+const deLaSociete = (sid: string) => ({ id: sid, activite: { societeId: societeActive().id } });
 const TAILLE_MAX = 300 * 1024 * 1024; // environ 5 h en Opus à 128 kbit/s
 
 export function routesAudio(app: FastifyInstance, prisma: PrismaClient, transcripteur: Transcripteur, options: { purgeAuto: boolean }) {
@@ -23,7 +26,7 @@ export function routesAudio(app: FastifyInstance, prisma: PrismaClient, transcri
   /** Dépose l'enregistrement (accord du client obligatoire). Il remplace un éventuel enregistrement précédent. */
   app.post("/api/rdv/:id/audio", async (req, reply) => {
     const { id: sid } = id.parse(req.params);
-    const s = await prisma.sessionRDV.findUnique({ where: { id: sid } });
+    const s = await prisma.sessionRDV.findFirst({ where: deLaSociete(sid) });
     if (!s) throw erreur(404, "Rendez-vous introuvable.");
     if (s.consentement === "REFUS") throw erreur(409, "Le client a refusé l'enregistrement.");
     if (s.statut === "VALIDEE") throw erreur(409, "Ce rendez-vous est déjà validé.");
@@ -50,7 +53,7 @@ export function routesAudio(app: FastifyInstance, prisma: PrismaClient, transcri
   /** Transcrit l'enregistrement déposé. Le texte est renvoyé pour relecture ; l'audio reste jusqu'à l'analyse. */
   app.post("/api/rdv/:id/transcrire", async (req, reply) => {
     const { id: sid } = id.parse(req.params);
-    const s = await prisma.sessionRDV.findUnique({ where: { id: sid } });
+    const s = await prisma.sessionRDV.findFirst({ where: deLaSociete(sid) });
     if (!s) throw erreur(404, "Rendez-vous introuvable.");
     if (!s.audioFichier) throw erreur(409, "Aucun enregistrement en attente pour ce rendez-vous.");
     try {
@@ -68,6 +71,7 @@ export function routesAudio(app: FastifyInstance, prisma: PrismaClient, transcri
   /** Supprime l'enregistrement sans attendre (le commercial y renonce). */
   app.delete("/api/rdv/:id/audio", async (req, reply) => {
     const { id: sid } = id.parse(req.params);
+    if (!(await prisma.sessionRDV.findFirst({ where: deLaSociete(sid), select: { id: true } }))) throw erreur(404, "Rendez-vous introuvable.");
     if (await purgerAudioSession(prisma, sid)) await prisma.$transaction((tx) => journaliser(tx, { utilisateur, action: "purge_audio_rdv", objet: "SessionRDV", objetId: sid }));
     return reply.code(204).send();
   });

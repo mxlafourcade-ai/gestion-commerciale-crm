@@ -5,8 +5,8 @@ import { journaliser } from "../auditStore.js";
 import { calculerEcheance, categorieOperation, empreinteFacture, solde } from "../domain/facturation.js";
 import { calculerTotaux, numeroPiece } from "../domain/pieces.js";
 import { erreur } from "../stockStore.js";
-import { sirenValide } from "../domain/identifiants.js";
-import { corpsCreation, presenter } from "./pieces.js";
+import { clientDeLaSociete, corpsCreation, incrementerCompteur, pieceDeLaSociete, presenter } from "./pieces.js";
+import { societeActive } from "../societes.js";
 import { verifierNonExporte } from "./comptabilite.js";
 
 type Creer = (tx: Prisma.TransactionClient, data: z.infer<typeof corpsCreation>, extra?: { origineId?: string }) => Promise<Prisma.PieceVenteGetPayload<{ include: { lignes: true } }> & Record<string, unknown>>;
@@ -40,7 +40,7 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
   app.post("/api/pieces/:id/facturer", async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const f = await prisma.$transaction(async (tx) => {
-      const c = await tx.pieceVente.findUnique({ where: { id }, include: { lignes: true, suites: true } });
+      const c = await pieceDeLaSociete(tx, id, { include: { lignes: true, suites: true } });
       if (!c || c.type !== "COMMANDE") throw erreur(404, "Commande introuvable.");
       if (!["EN_COURS", "PREPAREE", "LIVREE"].includes(c.statut)) throw erreur(409, `La commande ${c.numero} ne peut pas être facturée (statut ${c.statut.toLowerCase()}).`);
       const existante = c.suites.find((s) => s.type === "FACTURE" && s.statut !== "ANNULEE");
@@ -57,7 +57,7 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
       .object({ motif: z.string().max(500).nullish(), lignes: z.array(z.object({ ligneId: z.string().uuid(), quantite: z.number().positive() })).optional() })
       .parse(req.body ?? {});
     const a = await prisma.$transaction(async (tx) => {
-      const f = await tx.pieceVente.findUnique({ where: { id }, include: { lignes: true } });
+      const f = await pieceDeLaSociete(tx, id, { include: { lignes: true } });
       if (!f || f.type !== "FACTURE") throw erreur(404, "Facture introuvable.");
       if (f.statut !== "VALIDEE") throw erreur(409, "Un avoir ne se fait que sur une facture validée.");
       let source = lignesDepuis(f.lignes);
@@ -83,7 +83,8 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const p = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(424243)`; // une validation à la fois : chaîne d'empreintes linéaire
-      const b = await tx.pieceVente.findUnique({ where: { id }, include: { lignes: { include: { article: { select: { type: true } } } } } });
+      const societeId = societeActive().id;
+      const b = await pieceDeLaSociete(tx, id, { include: { lignes: { include: { article: { select: { type: true } } } } } });
       if (!b || (b.type !== "FACTURE" && b.type !== "AVOIR")) throw erreur(404, "Facture ou avoir introuvable.");
       if (b.statut !== "BROUILLON") throw erreur(409, `${b.numero} n'est pas un brouillon.`);
       const lignesArticles = b.lignes.filter((l) => l.type === "ARTICLE");
@@ -97,12 +98,10 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
         if (dejaCredite + centimes(totaux.totalTTC) > centimes(Number(f.totalTTC))) throw erreur(409, `Les avoirs dépasseraient le montant de la facture ${f.numero}.`);
       }
       const date = new Date();
-      const [{ valeur }] = await tx.$queryRaw<{ valeur: number }[]>`
-        INSERT INTO "Compteur" ("cle", "valeur") VALUES (${`${b.type}-${date.getFullYear()}`}, 1)
-        ON CONFLICT ("cle") DO UPDATE SET "valeur" = "Compteur"."valeur" + 1
-        RETURNING "valeur"`;
+      // Numérotation et chaîne d'empreintes propres à chaque société (obligations légales de chaque émetteur).
+      const valeur = await incrementerCompteur(tx, `${b.type}-${date.getFullYear()}`);
       const numero = numeroPiece(b.type, date.getFullYear(), valeur);
-      const precedente = (await tx.pieceVente.findFirst({ where: { type: { in: ["FACTURE", "AVOIR"] }, statut: "VALIDEE" }, orderBy: { dateValidation: "desc" }, select: { empreinte: true } }))?.empreinte ?? null;
+      const precedente = (await tx.pieceVente.findFirst({ where: { societeId, type: { in: ["FACTURE", "AVOIR"] }, statut: "VALIDEE" }, orderBy: { dateValidation: "desc" }, select: { empreinte: true } }))?.empreinte ?? null;
       const categorie = categorieOperation(lignesArticles.map((l) => l.article?.type ?? null));
       const dateEcheance = b.type === "FACTURE" ? calculerEcheance(date, b.conditionsPaiement) : null;
       const contenu = {
@@ -138,9 +137,9 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
     return reply.send(presenter(p));
   });
 
-  /** Vérifie la chaîne d'empreintes de toutes les factures et avoirs validés. */
+  /** Vérifie la chaîne d'empreintes de toutes les factures et avoirs validés de la société active. */
   app.get("/api/facturation/controle", async () => {
-    const pieces = await prisma.pieceVente.findMany({ where: { type: { in: ["FACTURE", "AVOIR"] }, statut: "VALIDEE" }, orderBy: { dateValidation: "asc" }, include: { lignes: true } });
+    const pieces = await prisma.pieceVente.findMany({ where: { societeId: societeActive().id, type: { in: ["FACTURE", "AVOIR"] }, statut: "VALIDEE" }, orderBy: { dateValidation: "asc" }, include: { lignes: true } });
     let precedente: string | null = null;
     for (const p of pieces) {
       const contenu = {
@@ -174,7 +173,7 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
 
   async function verifierAffectations(tx: Prisma.TransactionClient, clientId: string, type: "FACTURE" | "AVOIR", affectations: { pieceId: string; montant: number }[]) {
     for (const a of affectations) {
-      const p = await tx.pieceVente.findUnique({ where: { id: a.pieceId }, include: { affectations: { select: { montant: true } } } });
+      const p = await pieceDeLaSociete(tx, a.pieceId, { include: { affectations: { select: { montant: true } } } });
       if (!p || p.type !== type || p.statut !== "VALIDEE") throw erreur(400, `${type === "FACTURE" ? "Facture" : "Avoir"} validé(e) introuvable.`);
       if (p.clientId !== clientId) throw erreur(400, `${p.numero} appartient à un autre client.`);
       const reste = solde(Number(p.totalTTC), p.affectations.map((x) => Number(x.montant)));
@@ -185,7 +184,7 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
   app.get("/api/reglements", async (req) => {
     const { clientId } = z.object({ clientId: z.string().uuid().optional() }).parse(req.query);
     const r = await prisma.reglement.findMany({
-      where: clientId ? { clientId } : undefined,
+      where: { societeId: societeActive().id, ...(clientId ? { clientId } : {}) },
       orderBy: { date: "desc" },
       take: 300,
       include: { client: { select: { code: true, raisonSociale: true } }, affectations: { include: { piece: { select: { id: true, numero: true, type: true } } } } },
@@ -199,9 +198,10 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
     const somme = data.affectations.reduce((s, a) => s + centimes(a.montant), 0);
     if (somme !== centimes(data.montant)) throw erreur(400, `Le montant (${data.montant.toFixed(2)} €) doit être égal au total affecté (${(somme / 100).toFixed(2)} €).`);
     const r = await prisma.$transaction(async (tx) => {
+      await clientDeLaSociete(tx, data.clientId);
       await verifierAffectations(tx, data.clientId, data.sens === "ENCAISSEMENT" ? "FACTURE" : "AVOIR", data.affectations);
       const { affectations, ...reste } = data;
-      const r = await tx.reglement.create({ data: { ...reste, affectations: { create: affectations } }, include: { affectations: true } });
+      const r = await tx.reglement.create({ data: { ...reste, societeId: societeActive().id, affectations: { create: affectations } }, include: { affectations: true } });
       await journaliser(tx, { utilisateur, action: "creation", objet: "Reglement", objetId: r.id, apres: r });
       return r;
     });
@@ -213,12 +213,12 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { factureId, montant: m } = z.object({ factureId: z.string().uuid(), montant }).parse(req.body);
     const r = await prisma.$transaction(async (tx) => {
-      const avoir = await tx.pieceVente.findUnique({ where: { id } });
+      const avoir = await pieceDeLaSociete(tx, id);
       if (!avoir || avoir.type !== "AVOIR") throw erreur(404, "Avoir introuvable.");
       await verifierAffectations(tx, avoir.clientId, "AVOIR", [{ pieceId: id, montant: m }]);
       await verifierAffectations(tx, avoir.clientId, "FACTURE", [{ pieceId: factureId, montant: m }]);
       const r = await tx.reglement.create({
-        data: { sens: "COMPENSATION", mode: "COMPENSATION", date: new Date(), montant: m, clientId: avoir.clientId, reference: avoir.numero, affectations: { create: [{ pieceId: id, montant: m }, { pieceId: factureId, montant: m }] } },
+        data: { societeId: societeActive().id, sens: "COMPENSATION", mode: "COMPENSATION", date: new Date(), montant: m, clientId: avoir.clientId, reference: avoir.numero, affectations: { create: [{ pieceId: id, montant: m }, { pieceId: factureId, montant: m }] } },
         include: { affectations: true },
       });
       await journaliser(tx, { utilisateur, action: "imputation", objet: "Reglement", objetId: r.id, apres: r });
@@ -231,36 +231,12 @@ export function routesFacturation(app: FastifyInstance, prisma: PrismaClient, ct
   app.delete("/api/reglements/:id", async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     await prisma.$transaction(async (tx) => {
-      const avant = await tx.reglement.findUnique({ where: { id }, include: { affectations: true } });
+      const avant = await tx.reglement.findFirst({ where: { id, societeId: societeActive().id }, include: { affectations: true } });
       if (!avant) throw erreur(404, "Règlement introuvable.");
       await verifierNonExporte(tx, id);
       await tx.reglement.delete({ where: { id } });
       await journaliser(tx, { utilisateur, action: "suppression", objet: "Reglement", objetId: id, avant });
     });
     return reply.code(204).send();
-  });
-
-  // ---------- Société émettrice (en-tête des pièces) ----------
-
-  app.get("/api/societe", async () => prisma.societe.findFirst());
-
-  app.put("/api/societe", async (req) => {
-    const data = z
-      .object({
-        raisonSociale: z.string().min(1).max(200),
-        siren: z.string().regex(/^\d{9}$/, "SIREN : 9 chiffres.").refine(sirenValide, "SIREN invalide (clé de contrôle).").nullish(),
-        tvaIntracom: z.string().max(20).nullish(),
-        adresse: z.string().max(200).nullish(),
-        codePostal: z.string().max(10).nullish(),
-        ville: z.string().max(100).nullish(),
-      })
-      .partial()
-      .parse(req.body);
-    return prisma.$transaction(async (tx) => {
-      const avant = await tx.societe.findFirst();
-      const s = avant ? await tx.societe.update({ where: { id: avant.id }, data }) : await tx.societe.create({ data: { raisonSociale: data.raisonSociale ?? "Nouvelle société (à renseigner)", ...data } });
-      await journaliser(tx, { utilisateur, action: avant ? "modification" : "creation", objet: "Societe", objetId: s.id, avant, apres: s });
-      return s;
-    });
   });
 }

@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { MotifMouvement, Prisma } from "@prisma/client";
 import { arrondiQuantite, finGarantie, verifierSeries } from "./domain/stock.js";
+import { contexte } from "./auth/contexte.js";
 
 export function erreur(statusCode: number, message: string) {
   return Object.assign(new Error(message), { statusCode });
@@ -17,8 +18,20 @@ export async function quantiteEnStock(tx: Prisma.TransactionClient, articleId: s
   return arrondiQuantite(Number(r._sum.quantite ?? 0));
 }
 
+/** Société active (si la requête en a une) : les opérations restent dans son catalogue et son stock. */
+const societe = () => contexte.getStore()?.societe ?? null;
+
+/** Dépôt du stock de la société active (le sien, ou celui qu'elle emprunte) ; sinon « Dépôt introuvable ». */
+export async function depotDuStock(tx: Prisma.TransactionClient, depotId: string) {
+  const s = societe();
+  const d = await tx.depot.findFirst({ where: { id: depotId, ...(s ? { societeId: s.idStock } : {}) } });
+  if (!d) throw erreur(400, "Dépôt introuvable.");
+  return d;
+}
+
 export async function articleStocke(tx: Prisma.TransactionClient, articleId: string) {
-  const a = await tx.article.findUnique({ where: { id: articleId } });
+  const s = societe();
+  const a = await tx.article.findFirst({ where: { id: articleId, ...(s ? { societeId: s.idCatalogue } : {}) } });
   if (!a) throw erreur(400, "Article introuvable.");
   if (a.type !== "STOCKE") throw erreur(400, `${a.code} (${a.designation}) n'est pas un article stocké.`);
   return a;
@@ -39,6 +52,7 @@ interface Commun {
 /** Entrée en stock. Pour un article suivi, crée ou remet en stock chaque numéro de série. */
 export async function entrer(tx: Prisma.TransactionClient, c: Commun & { articleId: string; quantite: number; prixUnitaireHT?: number | null; numerosSerie?: string[] | null; retourAutorise?: boolean }) {
   if (!(c.quantite > 0)) throw erreur(400, "La quantité doit être positive.");
+  await depotDuStock(tx, c.depotId);
   const a = await articleStocke(tx, c.articleId);
   const v = verifierSeries(c.quantite, c.numerosSerie, a.suiviSerie);
   if (!v.ok) throw erreur(400, `${a.code} : ${v.message}`);
@@ -65,6 +79,7 @@ export async function sortir(
   c: Commun & { articleId: string; quantite: number; numerosSerie?: string[] | null; statutSerie?: "LIVRE" | "HORS_STOCK"; clientId?: string | null; dateSortie?: Date },
 ) {
   if (!(c.quantite > 0)) throw erreur(400, "La quantité doit être positive.");
+  await depotDuStock(tx, c.depotId);
   const a = await articleStocke(tx, c.articleId);
   const v = verifierSeries(c.quantite, c.numerosSerie, a.suiviSerie);
   if (!v.ok) throw erreur(400, `${a.code} : ${v.message}`);

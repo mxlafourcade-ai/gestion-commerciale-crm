@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { AlerteErreur, versErreur, type ErreurAffichee } from "../composants/AlerteErreur";
 import { Champ } from "../composants/Champ";
+import { useSession } from "../composants/Session";
 import { aideSiren, normaliserSiren, sirenValide, tvaDepuisSiren } from "../utils/identifiants";
 
 interface Formulaire {
@@ -18,6 +19,7 @@ const ouNull = (s: string) => (s.trim() === "" ? null : s.trim());
 
 /** Coordonnées de votre société, imprimées en haut des devis, commandes, factures et avoirs. */
 export function ParametresSociete() {
+  const { societe, recharger } = useSession();
   const [form, setForm] = useState<Formulaire>(VIDE);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<ErreurAffichee | null>(null);
@@ -80,6 +82,7 @@ export function ParametresSociete() {
       });
       setForm((f) => ({ ...f, tvaIntracom: s.tvaIntracom ?? "" }));
       setSucces("Coordonnées enregistrées : elles apparaîtront sur vos prochaines impressions.");
+      await recharger(); // la raison sociale affichée dans la barre latérale suit
     } catch (err) {
       setErreur(versErreur(err));
     } finally {
@@ -92,9 +95,9 @@ export function ParametresSociete() {
   return (
     <section className="page-societe">
       <div className="titre-page">
-        <h1>Votre société</h1>
+        <h1>Votre société{societe ? ` (${societe.code})` : ""}</h1>
       </div>
-      <p className="discret">Ces informations sont imprimées en haut de vos devis, commandes, factures et avoirs. Elles sont obligatoires sur une facture.</p>
+      <p className="discret">Société de travail active. Ces informations sont imprimées en haut de vos devis, commandes, factures et avoirs. Elles sont obligatoires sur une facture.</p>
       {succes && <p className="alerte succes" role="status">{succes}</p>}
       <AlerteErreur erreur={erreur} />
       <form className="formulaire" onSubmit={(e) => void enregistrer(e)}>

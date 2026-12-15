@@ -3,14 +3,13 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { journaliser } from "../auditStore.js";
 import { arrondiQuantite, resteAPreparer } from "../domain/stock.js";
-import { erreur, quantiteEnStock, sortir } from "../stockStore.js";
+import { depotDuStock, erreur, quantiteEnStock, sortir } from "../stockStore.js";
+import { societeActive } from "../societes.js";
+import { incrementerCompteur, pieceDeLaSociete } from "./pieces.js";
 
 async function numeroPreparation(tx: Prisma.TransactionClient, date: Date) {
   const annee = date.getFullYear();
-  const [{ valeur }] = await tx.$queryRaw<{ valeur: number }[]>`
-    INSERT INTO "Compteur" ("cle", "valeur") VALUES (${`PREPARATION-${annee}`}, 1)
-    ON CONFLICT ("cle") DO UPDATE SET "valeur" = "Compteur"."valeur" + 1
-    RETURNING "valeur"`;
+  const valeur = await incrementerCompteur(tx, `PREPARATION-${annee}`);
   return `PREP-${annee}-${String(valeur).padStart(5, "0")}`;
 }
 
@@ -43,7 +42,7 @@ export function routesPreparations(app: FastifyInstance, prisma: PrismaClient) {
   app.get("/api/preparations", async (req) => {
     const { statut, commandeId } = z.object({ statut: z.enum(["A_PREPARER", "VALIDEE", "ANNULEE"]).optional(), commandeId: z.string().uuid().optional() }).parse(req.query);
     const p = await prisma.ordrePreparation.findMany({
-      where: { ...(statut ? { statut } : {}), ...(commandeId ? { commandeId } : {}) },
+      where: { societeId: societeActive().id, ...(statut ? { statut } : {}), ...(commandeId ? { commandeId } : {}) },
       orderBy: { numero: "desc" },
       take: 300,
       include: { commande: { select: { id: true, numero: true, clientNom: true } }, depot: { select: { code: true } }, _count: { select: { lignes: true } } },
@@ -54,7 +53,7 @@ export function routesPreparations(app: FastifyInstance, prisma: PrismaClient) {
   /** Ordre de préparation avec, pour chaque ligne, le stock du dépôt et les numéros de série disponibles. */
   app.get("/api/preparations/:id", async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const p = await prisma.ordrePreparation.findUnique({ where: { id }, include: inclure });
+    const p = await prisma.ordrePreparation.findFirst({ where: { id, societeId: societeActive().id }, include: inclure });
     if (!p) return reply.code(404).send({ message: "Ordre de préparation introuvable." });
     const lignes = [];
     for (const l of presenter(p).lignes) {
@@ -72,18 +71,20 @@ export function routesPreparations(app: FastifyInstance, prisma: PrismaClient) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { depotId, commentaire } = z.object({ depotId: z.string().uuid().optional(), commentaire: z.string().max(500).nullish() }).parse(req.body ?? {});
     const p = await prisma.$transaction(async (tx) => {
-      const commande = await tx.pieceVente.findUnique({ where: { id } });
+      const commande = await pieceDeLaSociete(tx, id);
       if (!commande || commande.type !== "COMMANDE") throw erreur(404, "Commande introuvable.");
       if (commande.statut !== "EN_COURS") throw erreur(409, `La commande ${commande.numero} n'est plus à préparer (statut ${commande.statut.toLowerCase()}).`);
       const enCours = await tx.ordrePreparation.findFirst({ where: { commandeId: id, statut: "A_PREPARER" } });
       if (enCours) throw erreur(409, `Un ordre de préparation est déjà en cours pour cette commande : ${enCours.numero}.`);
-      const depot = depotId ? await tx.depot.findUnique({ where: { id: depotId } }) : await tx.depot.findFirst({ where: { actif: true }, orderBy: { createdAt: "asc" } });
+      // La préparation sort du stock de la société (le sien, ou celui qu'elle emprunte).
+      const depot = depotId ? await depotDuStock(tx, depotId) : await tx.depot.findFirst({ where: { actif: true, societeId: societeActive().idStock }, orderBy: { createdAt: "asc" } });
       if (!depot) throw erreur(400, "Dépôt introuvable.");
       const restes = (await resteCommande(tx, id)).filter((r) => r.reste > 0);
       if (!restes.length) throw erreur(409, "Rien à préparer : aucun article stocké ne reste à sortir pour cette commande.");
       const date = new Date();
       const prep = await tx.ordrePreparation.create({
         data: {
+          societeId: societeActive().id,
           numero: await numeroPreparation(tx, date),
           date,
           commandeId: id,
@@ -110,7 +111,7 @@ export function routesPreparations(app: FastifyInstance, prisma: PrismaClient) {
       .parse(req.body);
     const p = await prisma.$transaction(
       async (tx) => {
-        const prep = await tx.ordrePreparation.findUnique({ where: { id }, include: { lignes: { include: { article: true } }, commande: true } });
+        const prep = await tx.ordrePreparation.findFirst({ where: { id, societeId: societeActive().id }, include: { lignes: { include: { article: true } }, commande: true } });
         if (!prep) throw erreur(404, "Ordre de préparation introuvable.");
         if (prep.statut !== "A_PREPARER") throw erreur(409, `L'ordre ${prep.numero} est déjà ${prep.statut === "VALIDEE" ? "validé" : "annulé"}.`);
         if (prep.commande.statut !== "EN_COURS") throw erreur(409, `La commande ${prep.commande.numero} n'est plus à préparer.`);
@@ -154,7 +155,7 @@ export function routesPreparations(app: FastifyInstance, prisma: PrismaClient) {
   app.post("/api/preparations/:id/annuler", async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const p = await prisma.$transaction(async (tx) => {
-      const prep = await tx.ordrePreparation.findUnique({ where: { id } });
+      const prep = await tx.ordrePreparation.findFirst({ where: { id, societeId: societeActive().id } });
       if (!prep) throw erreur(404, "Ordre de préparation introuvable.");
       if (prep.statut !== "A_PREPARER") throw erreur(409, "Seul un ordre à préparer peut être annulé.");
       const p = await tx.ordrePreparation.update({ where: { id }, data: { statut: "ANNULEE" }, include: inclure });

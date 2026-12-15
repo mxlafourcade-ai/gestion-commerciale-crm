@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { empreinte, type EntreeAudit } from "./audit.js";
-import { utilisateurCourant } from "./auth/contexte.js";
+import { contexte, utilisateurCourant } from "./auth/contexte.js";
 
 /** Ajoute une entrée au journal d'audit dans la transaction en cours (verrou pour garder la chaîne linéaire). */
 export async function journaliser(tx: Prisma.TransactionClient, saisie: Omit<EntreeAudit, "horodatage">) {
@@ -24,6 +24,8 @@ export async function journaliser(tx: Prisma.TransactionClient, saisie: Omit<Ent
       apres: (entree.apres ?? undefined) as Prisma.InputJsonValue | undefined,
       empreinte: empreinte(entree, precedente),
       precedente,
+      // Société active de l'action (hors empreinte : la chaîne reste unique et globale).
+      societeId: contexte.getStore()?.societe?.id ?? null,
     },
   });
 }

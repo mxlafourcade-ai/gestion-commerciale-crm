@@ -528,12 +528,58 @@ export interface Utilisateur {
   derniereConnexion: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Sociétés autorisées (renvoyées par la liste et la gestion des utilisateurs). */
+  societes?: SocieteResume[];
   sessionsOuvertes?: number;
 }
+
+/** Société résumée (sélecteur de société, droits d'accès des utilisateurs). */
+export interface SocieteResume {
+  id: string;
+  code: string;
+  raisonSociale: string;
+}
+
+/** Société autorisée de l'utilisateur connecté (GET /api/societes, /api/auth/etat). */
+export interface SocieteAutorisee extends SocieteResume {
+  active: boolean;
+}
+
+/** Société vue par l'administration (GET /api/admin/societes) : informations et référentiels empruntés. */
+export interface SocieteAdmin extends SocieteResume {
+  siren: string | null;
+  tvaIntracom: string | null;
+  adresse: string | null;
+  codePostal: string | null;
+  ville: string | null;
+  createdAt: string;
+  clientsDeId: string | null;
+  catalogueDeId: string | null;
+  stockDeId: string | null;
+  clientsDe: SocieteResume | null;
+  catalogueDe: SocieteResume | null;
+  stockDe: SocieteResume | null;
+  _count: { utilisateurs: number };
+}
+
+/** Création d'une société : informations et partage des référentiels (null = propres à la société). */
+export interface SocieteCreee extends SocieteSaisie {
+  code: string;
+  clientsDeId: string | null;
+  catalogueDeId: string | null;
+  stockDeId: string | null;
+}
+
+/** Modification d'une société : informations seulement (le partage ne change plus). */
+export type SocieteModifiee = Partial<SocieteSaisie> & { code?: string };
 
 export interface EtatAuth {
   initialise: boolean;
   utilisateur: Utilisateur | null;
+  /** Société active de la session (null si non connecté ou sans société autorisée). */
+  societe?: SocieteResume | null;
+  /** Sociétés auxquelles l'utilisateur a accès. */
+  societes?: SocieteAutorisee[];
   droits: Record<string, string>;
   roles: Record<string, { libelle: string; droits: string[] }>;
 }
@@ -544,6 +590,7 @@ export interface UtilisateurSaisi {
   email: string | null;
   role: RoleUtilisateur;
   droits: string[];
+  societeIds: string[];
   motDePasse: string;
 }
 
@@ -554,6 +601,7 @@ export interface UtilisateurModifie {
   droits?: string[];
   actif?: boolean;
   debloquer?: true;
+  societeIds?: string[];
 }
 
 // ---------- Comptabilité ----------

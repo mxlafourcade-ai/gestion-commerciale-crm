@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api, evenementsSession, SESSION_EXPIREE } from "../api";
-import type { EtatAuth, Utilisateur } from "../types";
+import type { EtatAuth, SocieteAutorisee, SocieteResume, Utilisateur } from "../types";
 import { aDroit, type Droit } from "../utils/droits";
 
 interface ValeurSession {
@@ -13,6 +13,12 @@ interface ValeurSession {
   deconnecter: () => Promise<void>;
   /** Relit l'utilisateur connecté (après un changement de mot de passe, par ex.). */
   recharger: () => Promise<void>;
+  /** Société de travail active. */
+  societe: SocieteResume | null;
+  /** Sociétés auxquelles l'utilisateur a accès. */
+  societes: SocieteAutorisee[];
+  /** Change de société de travail : la session est relue et l'on repart du tableau de bord. */
+  changerSociete: (societeId: string) => Promise<void>;
 }
 
 const ContexteSession = createContext<ValeurSession | null>(null);
@@ -94,6 +100,13 @@ export function FournisseurSession(props: {
         }
       },
       recharger: () => recharger(),
+      societe: etat.societe ?? null,
+      societes: etat.societes ?? [],
+      changerSociete: async (societeId) => {
+        await api.changerSociete(societeId);
+        await recharger();
+        navigate("/crm");
+      },
     };
   }, [utilisateur, etat, recharger, navigate]);
 

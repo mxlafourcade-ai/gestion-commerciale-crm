@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { calculerTotaux, estFacturation, numeroPiece, pieceModifiable, transitionPermise, type StatutPiece, type TypePiece } from "../domain/pieces.js";
 import { etatPaiement, solde } from "../domain/facturation.js";
 import { routesFacturation } from "./facturation.js";
+import { societeActive } from "../societes.js";
 
 const montant = z.number().min(0).max(100_000_000);
 
@@ -79,20 +80,40 @@ export function presenter(p: Prisma.PieceVenteGetPayload<{ include: { lignes: tr
   };
 }
 
+/**
+ * Incrément atomique du compteur de la société active (numérotation séparée par société) : la ligne du compteur
+ * reste verrouillée jusqu'à la fin de la transaction, donc pas de trou ni de doublon.
+ */
+export async function incrementerCompteur(tx: Prisma.TransactionClient, cle: string) {
+  const societeId = societeActive().id;
+  const [{ valeur }] = await tx.$queryRaw<{ valeur: number }[]>`
+    INSERT INTO "Compteur" ("societeId", "cle", "valeur") VALUES (${societeId}, ${cle}, 1)
+    ON CONFLICT ("societeId", "cle") DO UPDATE SET "valeur" = "Compteur"."valeur" + 1
+    RETURNING "valeur"`;
+  return valeur;
+}
+
 async function prochainNumero(tx: Prisma.TransactionClient, type: TypePiece, date: Date) {
   const annee = date.getFullYear();
-  // Incrément atomique : la ligne du compteur reste verrouillée jusqu'à la fin de la transaction, donc pas de trou ni de doublon.
-  const [{ valeur }] = await tx.$queryRaw<{ valeur: number }[]>`
-    INSERT INTO "Compteur" ("cle", "valeur") VALUES (${`${type}-${annee}`}, 1)
-    ON CONFLICT ("cle") DO UPDATE SET "valeur" = "Compteur"."valeur" + 1
-    RETURNING "valeur"`;
-  return numeroPiece(type, annee, valeur);
+  return numeroPiece(type, annee, await incrementerCompteur(tx, `${type}-${annee}`));
+}
+
+/** Pièce de la société active (null si elle n'existe pas ou appartient à une autre société). */
+export function pieceDeLaSociete<T extends Omit<Prisma.PieceVenteFindFirstArgs, "where">>(tx: Prisma.TransactionClient | PrismaClient, id: string, args?: T) {
+  return tx.pieceVente.findFirst({ ...(args ?? {}), where: { id, societeId: societeActive().id } } as T & { where: Prisma.PieceVenteWhereInput }) as unknown as Promise<Prisma.PieceVenteGetPayload<T> | null>;
+}
+
+/** Client utilisable par la société active : dans son référentiel clients, et pas un fournisseur. */
+export async function clientDeLaSociete(tx: Prisma.TransactionClient, clientId: string) {
+  const client = await tx.tiers.findFirst({ where: { id: clientId, societeId: societeActive().idClients } });
+  if (!client || client.type === "FOURNISSEUR") throw erreur(400, "Client introuvable.");
+  return client;
 }
 
 /** Prépare les lignes pour l'enregistrement : ordre, prix d'achat repris de l'article, montant HT. */
 async function preparerLignes(tx: Prisma.TransactionClient, lignes: LigneSaisie[]) {
   const ids = [...new Set(lignes.map((l) => l.articleId).filter((id): id is string => !!id))];
-  const articles = new Map((await tx.article.findMany({ where: { id: { in: ids } } })).map((a) => [a.id, a]));
+  const articles = new Map((await tx.article.findMany({ where: { id: { in: ids }, societeId: societeActive().idCatalogue } })).map((a) => [a.id, a]));
   for (const id of ids) if (!articles.has(id)) throw erreur(400, "Article introuvable dans une ligne.");
   const totaux = calculerTotaux(lignes);
   return lignes.map((l, i) => {
@@ -113,8 +134,7 @@ export const inclure = { lignes: true, client: { select: { id: true, code: true,
 
 /** Crée une pièce (devis, commande, facture ou avoir) dans la transaction donnée, avec numéro et journal d'audit. */
 export async function creer(tx: Prisma.TransactionClient, data: z.infer<typeof corpsCreation>, extra: { statut?: StatutPiece; origineId?: string; date?: Date } = {}) {
-  const client = await tx.tiers.findUnique({ where: { id: data.clientId } });
-  if (!client || client.type === "FOURNISSEUR") throw erreur(400, "Client introuvable.");
+  const client = await clientDeLaSociete(tx, data.clientId);
   const date = extra.date ?? new Date();
   const lignes = await preparerLignes(tx, data.lignes);
   const totaux = calculerTotaux(lignes);
@@ -122,6 +142,7 @@ export async function creer(tx: Prisma.TransactionClient, data: z.infer<typeof c
   const p = await tx.pieceVente.create({
     data: {
       ...entete,
+      societeId: societeActive().id,
       statut: extra.statut ?? (data.type === "COMMANDE" ? "EN_COURS" : "BROUILLON"),
       // Une facture ou un avoir reçoit son numéro définitif à la validation : en brouillon, numéro provisoire.
       numero: estFacturation(data.type) ? `PROV-${randomUUID().slice(0, 8).toUpperCase()}` : await prochainNumero(tx, data.type, date),
@@ -155,6 +176,7 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
       .parse(req.query);
     const pieces = await prisma.pieceVente.findMany({
       where: {
+        societeId: societeActive().id,
         ...(type ? { type } : {}),
         ...(statut ? { statut: statut as StatutPiece } : {}),
         ...(clientId ? { clientId } : {}),
@@ -174,9 +196,9 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
 
   app.get("/api/pieces/:id", async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const p = await prisma.pieceVente.findUnique({ where: { id }, include: inclure });
+    const p = await pieceDeLaSociete(prisma, id, { include: inclure });
     if (!p) return reply.code(404).send({ message: "Pièce introuvable." });
-    const societe = await prisma.societe.findFirst();
+    const societe = await prisma.societe.findUnique({ where: { id: societeActive().id } }); // émetteur : la société active
     return { ...presenter(p), emetteur: societe };
   });
 
@@ -190,7 +212,7 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const data = corpsModification.parse(req.body);
     const p = await prisma.$transaction(async (tx) => {
-      const avant = await tx.pieceVente.findUnique({ where: { id }, include: { lignes: true } });
+      const avant = await pieceDeLaSociete(tx, id, { include: { lignes: true } });
       if (!avant) throw erreur(404, "Pièce introuvable.");
       if (!pieceModifiable(avant.statut)) throw erreur(409, `La pièce ${avant.numero} ne peut plus être modifiée (statut ${avant.statut.toLowerCase()}).`);
       if (await tx.ordrePreparation.count({ where: { commandeId: id, statut: { not: "ANNULEE" } } }))
@@ -198,8 +220,7 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
       const { lignes, clientId, ...entete } = data;
       const maj: Prisma.PieceVenteUpdateInput = { ...entete };
       if (clientId && clientId !== avant.clientId) {
-        const client = await tx.tiers.findUnique({ where: { id: clientId } });
-        if (!client || client.type === "FOURNISSEUR") throw erreur(400, "Client introuvable.");
+        const client = await clientDeLaSociete(tx, clientId);
         Object.assign(maj, { client: { connect: { id: clientId } }, clientNom: client.raisonSociale, clientAdresse: client.adresse, clientCodePostal: client.codePostal, clientVille: client.ville, clientSiren: client.siren, clientTva: client.tvaIntracom });
       }
       if (lignes) {
@@ -219,7 +240,7 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { statut } = z.object({ statut: z.enum(["BROUILLON", "ENVOYE", "REFUSE", "EN_COURS", "PREPAREE", "LIVREE", "ANNULEE"]) }).parse(req.body);
     const p = await prisma.$transaction(async (tx) => {
-      const avant = await tx.pieceVente.findUnique({ where: { id } });
+      const avant = await pieceDeLaSociete(tx, id);
       if (!avant) throw erreur(404, "Pièce introuvable.");
       if (!transitionPermise(avant.statut, statut, avant.type)) throw erreur(409, `Passage de « ${avant.statut.toLowerCase()} » à « ${statut.toLowerCase()} » impossible pour ${avant.numero}.`);
       if (statut === "ANNULEE" && (await tx.ordrePreparation.count({ where: { commandeId: id, statut: { not: "ANNULEE" } } })))
@@ -244,7 +265,7 @@ export function routesPieces(app: FastifyInstance, prisma: PrismaClient) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { referenceClient } = z.object({ referenceClient: z.string().max(80).nullish() }).parse(req.body ?? {});
     const commande = await prisma.$transaction(async (tx) => {
-      const devis = await tx.pieceVente.findUnique({ where: { id }, include: { lignes: { orderBy: { ordre: "asc" } } } });
+      const devis = await pieceDeLaSociete(tx, id, { include: { lignes: { orderBy: { ordre: "asc" } } } });
       if (!devis || devis.type !== "DEVIS") throw erreur(404, "Devis introuvable.");
       if (!transitionPermise(devis.statut, "ACCEPTE") && devis.statut !== "BROUILLON") throw erreur(409, `Le devis ${devis.numero} ne peut pas être transformé (statut ${devis.statut.toLowerCase()}).`);
       await tx.pieceVente.update({ where: { id }, data: { statut: "ACCEPTE" } });

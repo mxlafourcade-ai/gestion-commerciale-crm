@@ -11,6 +11,7 @@ process.env.MICROSOFT_CLIENT_SECRET = "secret-test";
 process.env.URL_PUBLIQUE = "https://gestion.exemple.fr";
 
 const { construireApp } = await import("../src/app.js");
+const { premiereSociete } = await import("../src/societes.js");
 const { hacherMotDePasse } = await import("../src/auth/motDePasse.js");
 const { ServiceMicrosoft } = await import("../src/microsoft/graph.js");
 
@@ -45,7 +46,8 @@ let activiteId = "";
 beforeAll(async () => {
   await prisma.$executeRawUnsafe(`TRUNCATE "EtatConnexionMicrosoft","CompteMicrosoft","PropositionLigne","SessionRDV","Activite","Opportunite","Session","Utilisateur","Contact","Tiers","JournalAudit" RESTART IDENTITY CASCADE`);
   await app.ready();
-  const paul = await prisma.utilisateur.create({ data: { identifiant: "paul", nom: "Paul", role: "COMMERCIAL", droits: ["clients", "ventes"], motDePasse: await hacherMotDePasse("Bureau-2027-paul!"), doitChangerMotDePasse: false } });
+  const societe = await premiereSociete(prisma); // Paul travaille dans la première société
+  const paul = await prisma.utilisateur.create({ data: { identifiant: "paul", nom: "Paul", role: "COMMERCIAL", droits: ["clients", "ventes"], motDePasse: await hacherMotDePasse("Bureau-2027-paul!"), doitChangerMotDePasse: false, societes: { connect: { id: societe.id } } } });
   const r = await app.inject({ method: "POST", url: "/api/auth/connexion", payload: { identifiant: "paul", motDePasse: "Bureau-2027-paul!" } });
   cookie = `session=${r.cookies.find((c) => c.name === "session")!.value}`;
   await new ServiceMicrosoft(prisma, fauxGraph).relier(paul.id, "code", "verificateur");

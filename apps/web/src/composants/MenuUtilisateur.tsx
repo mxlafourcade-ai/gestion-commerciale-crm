@@ -35,6 +35,7 @@ export function MenuUtilisateur() {
         {peut("administration") && (
           <>
             <Link to="/utilisateurs">Utilisateurs</Link>
+            <Link to="/parametres/societes">Sociétés</Link>
             <Link to="/parametres/societe">Votre société</Link>
             <hr />
           </>

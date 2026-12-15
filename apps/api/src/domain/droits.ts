@@ -7,7 +7,7 @@ export const DROITS = {
   facturation: "Valider les factures et avoirs, saisir les règlements",
   stock: "Stock, réceptions, inventaires et préparations",
   comptabilite: "Export comptable et paramétrage des comptes",
-  administration: "Utilisateurs, société et journal d'audit",
+  administration: "Utilisateurs, sociétés et journal d'audit",
 } as const;
 
 export type Droit = keyof typeof DROITS;
@@ -30,7 +30,8 @@ export type Role = keyof typeof ROLES;
 export function droitRequis(methode: string, url: string): Droit | null {
   const chemin = url.split("?")[0];
   const lecture = methode === "GET" || methode === "HEAD";
-  if (chemin.startsWith("/api/utilisateurs") || chemin.startsWith("/api/audit")) return "administration";
+  if (chemin.startsWith("/api/utilisateurs") || chemin.startsWith("/api/audit") || chemin.startsWith("/api/admin/")) return "administration";
+  if (chemin === "/api/session/societe") return null; // chacun choisit sa société de travail parmi celles autorisées
   if (chemin.startsWith("/api/comptabilite")) return "comptabilite";
   if (lecture) return null;
   if (chemin.startsWith("/api/microsoft/")) return null; // chacun relie son propre compte Microsoft 365

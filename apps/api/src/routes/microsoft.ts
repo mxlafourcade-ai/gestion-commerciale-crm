@@ -6,6 +6,7 @@ import { z } from "zod";
 import { journaliser } from "../auditStore.js";
 import { utilisateurCourant } from "../auth/contexte.js";
 import { erreur } from "../stockStore.js";
+import { societeActive } from "../societes.js";
 import { lireVtt } from "../domain/rdv.js";
 import { ChiffrementNonConfigure } from "../securite/chiffrement.js";
 import { configMicrosoft, ErreurMicrosoft, MicrosoftNonConfigure, MicrosoftNonRelie, pkce, type ServiceMicrosoft } from "../microsoft/graph.js";
@@ -82,7 +83,7 @@ export function routesMicrosoft(app: FastifyInstance, prisma: PrismaClient, ms: 
     if (q.au.getTime() - q.du.getTime() > 62 * 86400_000) throw erreur(400, "Période de deux mois au plus.");
     return avecMicrosoft(reply, async () => {
       const evenements = await ms.agenda(moi().id, q.du, q.au);
-      const deja = await prisma.activite.findMany({ where: { outlookEventId: { in: evenements.map((e) => e.id) } }, select: { id: true, outlookEventId: true } });
+      const deja = await prisma.activite.findMany({ where: { societeId: societeActive().id, outlookEventId: { in: evenements.map((e) => e.id) } }, select: { id: true, outlookEventId: true } });
       return evenements.map((e) => ({ ...e, activiteId: deja.find((d) => d.outlookEventId === e.id)?.id ?? null }));
     });
   });
@@ -91,7 +92,7 @@ export function routesMicrosoft(app: FastifyInstance, prisma: PrismaClient, ms: 
   app.post("/api/activites/:id/outlook", async (req, reply) => {
     const { id: aid } = id.parse(req.params);
     const { teams, inviterContact } = z.object({ teams: z.boolean(), inviterContact: z.boolean() }).parse(req.body);
-    const a = await prisma.activite.findUnique({ where: { id: aid }, include: { contact: true, tiers: { select: { raisonSociale: true } } } });
+    const a = await prisma.activite.findFirst({ where: { id: aid, societeId: societeActive().id }, include: { contact: true, tiers: { select: { raisonSociale: true } } } });
     if (!a || !["RDV", "APPEL"].includes(a.type)) throw erreur(404, "Rendez-vous introuvable.");
     return avecMicrosoft(reply, async () => {
       const participants = inviterContact && a.contact?.email ? [{ nom: a.contact.nom, email: a.contact.email }] : [];
@@ -110,7 +111,7 @@ export function routesMicrosoft(app: FastifyInstance, prisma: PrismaClient, ms: 
   /** Récupère la transcription Teams du RDV (texte affiché pour relecture, rien n'est enregistré ici). */
   app.post("/api/rdv/:id/transcription-teams", async (req, reply) => {
     const { id: sid } = id.parse(req.params);
-    const s = await prisma.sessionRDV.findUnique({ where: { id: sid }, include: { activite: { select: { teamsJoinUrl: true } } } });
+    const s = await prisma.sessionRDV.findFirst({ where: { id: sid, activite: { societeId: societeActive().id } }, include: { activite: { select: { teamsJoinUrl: true } } } });
     if (!s) throw erreur(404, "Rendez-vous introuvable.");
     if (s.consentement === "REFUS") throw erreur(409, "Le client a refusé l'enregistrement : la transcription ne peut pas être utilisée.");
     const lien = s.activite.teamsJoinUrl ?? z.object({ lienTeams: z.string().url().optional() }).parse(req.body ?? {}).lienTeams;

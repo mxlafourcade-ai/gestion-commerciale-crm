@@ -12,6 +12,7 @@ import { routesPreparations } from "./routes/preparations.js";
 import { routesComptabilite } from "./routes/comptabilite.js";
 import { controleAcces, routesUtilisateurs } from "./routes/utilisateurs.js";
 import { routesCrm } from "./routes/crm.js";
+import { routesSocietes } from "./routes/societes.js";
 import { routesAudio } from "./routes/audio.js";
 import { routesMicrosoft } from "./routes/microsoft.js";
 import { ServiceMicrosoft } from "./microsoft/graph.js";
@@ -30,8 +31,11 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof ZodError) return reply.code(400).send({ message: "Données invalides.", details: err.issues });
     if ((err as { code?: string }).code === "P2002") {
-      const cible = JSON.stringify((err as { meta?: unknown }).meta ?? "");
-      const message = cible.includes("Depot")
+      const meta = (err as { meta?: { modelName?: string } }).meta;
+      const cible = JSON.stringify(meta ?? "");
+      const message = meta?.modelName === "Societe"
+        ? "Une société avec ce code ou ce SIREN existe déjà."
+        : cible.includes("Depot")
         ? "Un dépôt avec ce code existe déjà."
         : cible.includes("ArticleFournisseur") || cible.includes("fournisseurId")
         ? "Ce fournisseur est déjà lié à cet article."
@@ -56,6 +60,7 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   app.register(async (scope) => routesPreparations(scope, prisma));
   app.register(async (scope) => routesComptabilite(scope, prisma));
   app.register(async (scope) => routesUtilisateurs(scope, prisma));
+  app.register(async (scope) => routesSocietes(scope, prisma));
   app.register(async (scope) => routesCrm(scope, prisma, options.analyseur ?? analyseurParDefaut()));
   app.register(async (scope) => routesAudio(scope, prisma, options.transcripteur ?? transcripteurParDefaut(), { purgeAuto: process.env.NODE_ENV !== "test" }));
   app.register(async (scope) => routesMicrosoft(scope, prisma, new ServiceMicrosoft(prisma, options.fetchMicrosoft)));

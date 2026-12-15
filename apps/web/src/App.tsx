@@ -21,6 +21,7 @@ import { PageReglements } from "./pages/PageReglements";
 import { ParametresSociete } from "./pages/ParametresSociete";
 import { EcranConnexion, EcranInitialisation, EcranMotDePasseObligatoire, PageMonMotDePasse } from "./pages/Connexion";
 import { PageUtilisateurs } from "./pages/Utilisateurs";
+import { PageSocietes } from "./pages/Societes";
 import { PageComptabilite } from "./pages/Comptabilite";
 import { PageParametrageComptable } from "./pages/ParametrageComptable";
 import { TableauBordCrm } from "./pages/crm/TableauBordCrm";
@@ -83,14 +84,15 @@ function AccesRefuse({ droit }: { droit: string }) {
 
 function Application() {
   const { pathname } = useLocation();
-  const { peut } = useSession();
+  const { peut, societe } = useSession();
   const droitPage = droitPourPage(pathname);
   return (
     <div className="cadre">
       <BarreLaterale />
       <div className="zone-principale">
       <EnvoiAudiosEnAttente />
-      <main className="contenu">
+      {/* Changer de société remonte toutes les pages : leurs données sont relues dans la nouvelle société. */}
+      <main className="contenu" key={societe?.id ?? "aucune"}>
         {droitPage && !peut(droitPage) ? (
           <AccesRefuse droit={droitPage} />
         ) : (
@@ -140,6 +142,7 @@ function Application() {
             <Route path="/preparations/:id/bon-de-preparation" element={<ImpressionPreparation key="preparation" doc="preparation" />} />
             <Route path="/preparations/:id/bon-de-livraison" element={<ImpressionPreparation key="livraison" doc="livraison" />} />
             <Route path="/utilisateurs" element={<PageUtilisateurs />} />
+            <Route path="/parametres/societes" element={<PageSocietes />} />
             <Route path="/mon-mot-de-passe" element={<PageMonMotDePasseConnecte />} />
             <Route path="/comptabilite" element={<PageComptabilite />} />
             <Route path="/comptabilite/parametres" element={<PageParametrageComptable />} />

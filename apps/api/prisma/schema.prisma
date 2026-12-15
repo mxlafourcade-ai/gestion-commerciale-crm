@@ -16,16 +16,43 @@ enum TypeTiers {
   FOURNISSEUR
 }
 
+// Une société (entité juridique) utilisant le logiciel. Les référentiels clients, catalogue et stock
+// peuvent être empruntés à une autre société, choix fait à la création et définitif (pas de chaîne) ;
+// pièces de vente, numérotation, règlements, comptabilité et CRM restent toujours propres à la société.
 model Societe {
-  id            String   @id @default(uuid())
-  raisonSociale String
-  siren         String?  @unique
-  tvaIntracom   String?
-  adresse       String?
-  codePostal    String?
-  ville         String?
-  createdAt     DateTime @default(now())
-  tiers         Tiers[]
+  id                String                @id @default(uuid())
+  code              String                @unique // code court : « IT », « GL »…
+  raisonSociale     String
+  siren             String?               @unique
+  tvaIntracom       String?
+  adresse           String?
+  codePostal        String?
+  ville             String?
+  createdAt         DateTime              @default(now())
+  // Référentiels empruntés (null = la société a les siens).
+  clientsDeId       String?
+  clientsDe         Societe?              @relation("PartageClients", fields: [clientsDeId], references: [id], onDelete: Restrict)
+  catalogueDeId     String?
+  catalogueDe       Societe?              @relation("PartageCatalogue", fields: [catalogueDeId], references: [id], onDelete: Restrict)
+  stockDeId         String?
+  stockDe           Societe?              @relation("PartageStock", fields: [stockDeId], references: [id], onDelete: Restrict)
+  preteursClients   Societe[]             @relation("PartageClients")
+  preteursCatalogue Societe[]             @relation("PartageCatalogue")
+  preteursStock     Societe[]             @relation("PartageStock")
+  utilisateurs      Utilisateur[]         @relation("AccesSocietes")
+  sessions          Session[]
+  tiers             Tiers[]
+  familles          Famille[]
+  articles          Article[]
+  depots            Depot[]
+  compteurs         Compteur[]
+  pieces            PieceVente[]
+  preparations      OrdrePreparation[]
+  reglements        Reglement[]
+  parametres        ParametresComptables?
+  exports           ExportComptable[]
+  opportunites      Opportunite[]
+  activites         Activite[]
 }
 
 model Tiers {
@@ -85,6 +112,7 @@ model JournalAudit {
   apres       Json?
   empreinte   String   @unique
   precedente  String?
+  societeId   String? // société active au moment de l'action (hors empreinte : la chaîne reste unique et globale)
 }
 
 // ---------- Catalogue articles ----------
@@ -105,17 +133,23 @@ enum OrigineFiche {
 
 model Famille {
   id          String    @id @default(uuid())
-  code        String    @unique
+  societeId   String // société propriétaire du catalogue
+  societe     Societe   @relation(fields: [societeId], references: [id])
+  code        String
   libelle     String
   actif       Boolean   @default(true)
   compteVente String? // compte de produits propre à la famille ; vide = compte selon le type d'article
   createdAt   DateTime  @default(now())
   articles    Article[]
+
+  @@unique([societeId, code])
 }
 
 model Article {
   id                  String               @id @default(uuid())
-  code                String               @unique
+  societeId           String // société propriétaire du catalogue
+  societe             Societe              @relation(fields: [societeId], references: [id])
+  code                String
   designation         String
   description         String?
   familleId           String?
@@ -124,8 +158,8 @@ model Article {
   marque              String?
   referenceFabricant  String?
   // Référence normalisée (majuscules, sans espaces ni tirets) pour détecter les doublons.
-  referenceNormalisee String?              @unique
-  codeBarres          String?              @unique
+  referenceNormalisee String?
+  codeBarres          String?
   unite               String               @default("U")
   prixAchatHT         Decimal?             @db.Decimal(12, 4)
   prixVenteHT         Decimal?             @db.Decimal(12, 2)
@@ -145,6 +179,10 @@ model Article {
   series              NumeroSerie[]
   lignesPreparation   LignePreparation[]
   propositions        PropositionLigne[]
+
+  @@unique([societeId, code])
+  @@unique([societeId, referenceNormalisee])
+  @@unique([societeId, codeBarres])
 }
 
 // Un article peut être acheté chez plusieurs fournisseurs (Dell, LDLC, Amazon…).
@@ -191,14 +229,20 @@ enum TypeLigne {
 
 // Compteur de numérotation par type de pièce et par année, sans trou (verrou de ligne).
 model Compteur {
-  cle    String @id // ex. « DEVIS-2026 »
-  valeur Int    @default(0)
+  societeId String
+  societe   Societe @relation(fields: [societeId], references: [id])
+  cle       String // ex. « DEVIS-2026 »
+  valeur    Int     @default(0)
+
+  @@id([societeId, cle])
 }
 
 model PieceVente {
   id                  String             @id @default(uuid())
+  societeId           String
+  societe             Societe            @relation(fields: [societeId], references: [id])
   type                TypePiece
-  numero              String             @unique
+  numero              String
   statut              StatutPiece
   date                DateTime           @default(now())
   dateValidite        DateTime?
@@ -237,6 +281,8 @@ model PieceVente {
   opportuniteId       String?
   opportunite         Opportunite?       @relation(fields: [opportuniteId], references: [id])
   sessionRdv          SessionRDV?
+
+  @@unique([societeId, numero])
 }
 
 model LignePiece {
@@ -264,13 +310,17 @@ model LignePiece {
 
 model Depot {
   id           String             @id @default(uuid())
-  code         String             @unique
+  societeId    String // société propriétaire du stock
+  societe      Societe            @relation(fields: [societeId], references: [id])
+  code         String
   libelle      String
   actif        Boolean            @default(true)
   createdAt    DateTime           @default(now())
   mouvements   MouvementStock[]
   series       NumeroSerie[]
   preparations OrdrePreparation[]
+
+  @@unique([societeId, code])
 }
 
 enum MotifMouvement {
@@ -339,7 +389,9 @@ enum StatutPreparation {
 
 model OrdrePreparation {
   id             String             @id @default(uuid())
-  numero         String             @unique
+  societeId      String
+  societe        Societe            @relation(fields: [societeId], references: [id])
+  numero         String
   statut         StatutPreparation  @default(A_PREPARER)
   date           DateTime           @default(now())
   dateValidation DateTime?
@@ -349,6 +401,8 @@ model OrdrePreparation {
   depot          Depot              @relation(fields: [depotId], references: [id])
   commentaire    String?
   lignes         LignePreparation[]
+
+  @@unique([societeId, numero])
 }
 
 model LignePreparation {
@@ -392,6 +446,8 @@ enum ModeReglement {
 
 model Reglement {
   id           String         @id @default(uuid())
+  societeId    String
+  societe      Societe        @relation(fields: [societeId], references: [id])
   date         DateTime
   sens         SensReglement
   mode         ModeReglement
@@ -416,9 +472,11 @@ model Affectation {
 
 // ---------- Export comptable (Sage 100, FEC) ----------
 
-// Paramétrage comptable : une seule ligne (id « PRINCIPAL »). Les tables de comptes sont en JSON.
+// Paramétrage comptable : une ligne par société. Les tables de comptes sont en JSON.
 model ParametresComptables {
-  id                     String   @id @default("PRINCIPAL")
+  id                     String   @id @default(uuid())
+  societeId              String   @unique
+  societe                Societe  @relation(fields: [societeId], references: [id])
   journalVentes          String   @default("VT")
   libelleJournalVentes   String   @default("Ventes")
   compteCollectifClients String   @default("411000")
@@ -432,7 +490,9 @@ model ParametresComptables {
 // Lot d'écritures transmis à la comptabilité. Une facture, un avoir ou un règlement n'est exporté qu'une fois.
 model ExportComptable {
   id          String          @id @default(uuid())
-  numero      String          @unique // EXP-2026-00001
+  societeId   String
+  societe     Societe         @relation(fields: [societeId], references: [id])
+  numero      String // EXP-2026-00001
   du          DateTime
   au          DateTime
   utilisateur String
@@ -440,6 +500,8 @@ model ExportComptable {
   totalDebit  Decimal         @db.Decimal(14, 2)
   createdAt   DateTime        @default(now())
   elements    ElementExport[]
+
+  @@unique([societeId, numero])
 }
 
 model ElementExport {
@@ -481,6 +543,7 @@ model Utilisateur {
   opportunites          Opportunite[]
   activites             Activite[]
   compteMicrosoft       CompteMicrosoft?
+  societes              Societe[]        @relation("AccesSocietes") // sociétés auxquelles l'utilisateur a accès
 }
 
 model Session {
@@ -491,6 +554,8 @@ model Session {
   createdAt     DateTime    @default(now())
   ip            String?
   navigateur    String?
+  societeId     String? // société active (choisie par l'utilisateur)
+  societe       Societe?    @relation(fields: [societeId], references: [id], onDelete: SetNull)
 
   @@index([utilisateurId])
 }
@@ -507,6 +572,8 @@ enum EtapeOpportunite {
 
 model Opportunite {
   id                String           @id @default(uuid())
+  societeId         String
+  societe           Societe          @relation(fields: [societeId], references: [id])
   tiersId           String
   tiers             Tiers            @relation(fields: [tiersId], references: [id])
   titre             String
@@ -533,6 +600,8 @@ enum TypeActivite {
 
 model Activite {
   id             String       @id @default(uuid())
+  societeId      String
+  societe        Societe      @relation(fields: [societeId], references: [id])
   type           TypeActivite
   tiersId        String
   tiers          Tiers        @relation(fields: [tiersId], references: [id])

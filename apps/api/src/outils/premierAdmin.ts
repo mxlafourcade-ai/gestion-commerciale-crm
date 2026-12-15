@@ -9,6 +9,7 @@ import { PrismaClient } from "@prisma/client";
 import { hacherMotDePasse } from "../auth/motDePasse.js";
 import { journaliser } from "../auditStore.js";
 import { LISTE_DROITS } from "../domain/droits.js";
+import { premiereSociete } from "../societes.js";
 
 try { process.loadEnvFile(".env"); } catch { /* variables déjà définies */ }
 const identifiant = (process.argv[2] ?? "").trim().toLowerCase();
@@ -21,11 +22,13 @@ const prisma = new PrismaClient();
 const provisoire = `Provisoire-${randomBytes(6).toString("base64url")}-1`;
 const motDePasse = await hacherMotDePasse(provisoire);
 try {
+  await premiereSociete(prisma); // crée la première société si aucune n'existe
   await prisma.$transaction(async (tx) => {
     // Même verrou que l'écran de premier lancement : jamais deux premiers administrateurs.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(424245)`;
     if ((await tx.utilisateur.count()) > 0) throw new Error("Le logiciel est déjà initialisé : un compte existe. En cas de perte d'accès, utilisez secoursAdmin.");
-    const u = await tx.utilisateur.create({ data: { identifiant, nom, motDePasse, role: "ADMINISTRATEUR", droits: [...LISTE_DROITS], doitChangerMotDePasse: true } });
+    const toutes = await tx.societe.findMany({ select: { id: true } }); // accès à toutes les sociétés existantes
+    const u = await tx.utilisateur.create({ data: { identifiant, nom, motDePasse, role: "ADMINISTRATEUR", droits: [...LISTE_DROITS], doitChangerMotDePasse: true, societes: { connect: toutes } } });
     const { motDePasse: _m, ...apres } = u;
     await journaliser(tx, { utilisateur: "premier-lancement-serveur", action: "creation", objet: "Utilisateur", objetId: u.id, apres });
   });

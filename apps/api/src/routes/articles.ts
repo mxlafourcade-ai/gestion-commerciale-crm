@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { journaliser } from "../auditStore.js";
+import { societeActive } from "../societes.js";
 import { calculerPrix } from "../domain/prix.js";
 import { chercherDoublons, codeBarresValide, normaliserReference, prochainCode } from "../domain/articles.js";
 import { IANonConfiguree, IAIndisponible, TYPES_ARTICLE, type FournisseurIA } from "../ia/propositionArticle.js";
@@ -69,12 +70,15 @@ function verifierCodeBarres(code: string | null | undefined) {
 export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: FournisseurIA) {
   const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
 
-  app.get("/api/familles", async () => prisma.famille.findMany({ orderBy: { libelle: "asc" }, include: { _count: { select: { articles: true } } } }));
+  // Catalogue de la société active : le sien, ou celui qu'elle emprunte.
+  const catalogue = () => societeActive().idCatalogue;
+
+  app.get("/api/familles", async () => prisma.famille.findMany({ where: { societeId: catalogue() }, orderBy: { libelle: "asc" }, include: { _count: { select: { articles: true } } } }));
 
   app.post("/api/familles", async (req, reply) => {
     const data = z.object({ code: z.string().min(1).max(10).transform((c) => c.toUpperCase()), libelle: z.string().min(1).max(100) }).parse(req.body);
     const f = await prisma.$transaction(async (tx) => {
-      const f = await tx.famille.create({ data });
+      const f = await tx.famille.create({ data: { ...data, societeId: catalogue() } });
       await journaliser(tx, { utilisateur, action: "creation", objet: "Famille", objetId: f.id, apres: f });
       return f;
     });
@@ -90,7 +94,7 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
       compteVente: z.string().trim().regex(/^[0-9A-Z]{3,13}$/, "Un compte comporte de 3 à 13 chiffres ou lettres majuscules.").nullable().optional(),
     }).parse(req.body);
     return prisma.$transaction(async (tx) => {
-      const avant = await tx.famille.findUnique({ where: { id } });
+      const avant = await tx.famille.findFirst({ where: { id, societeId: catalogue() } });
       if (!avant) throw Object.assign(new Error("Famille introuvable."), { statusCode: 404 });
       const f = await tx.famille.update({ where: { id }, data });
       await journaliser(tx, { utilisateur, action: "modification", objet: "Famille", objetId: id, avant, apres: f });
@@ -99,7 +103,7 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
   });
 
   app.get("/api/fournisseurs", async () =>
-    prisma.tiers.findMany({ where: { type: "FOURNISSEUR" }, orderBy: { raisonSociale: "asc" }, select: { id: true, code: true, raisonSociale: true } }),
+    prisma.tiers.findMany({ where: { type: "FOURNISSEUR", societeId: societeActive().idClients }, orderBy: { raisonSociale: "asc" }, select: { id: true, code: true, raisonSociale: true } }),
   );
 
   app.get("/api/articles", async (req) => {
@@ -107,6 +111,7 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
     const ref = normaliserReference(q);
     const articles = await prisma.article.findMany({
       where: {
+        societeId: catalogue(),
         ...(familleId ? { familleId } : {}),
         ...(inactifs === "oui" ? {} : { actif: true }),
         ...(q
@@ -130,17 +135,25 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
 
   app.get("/api/articles/:id", async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const a = await prisma.article.findUnique({
-      where: { id },
-      include: { famille: true, fournisseurs: { include: { fournisseur: { select: { id: true, code: true, raisonSociale: true } } } } },
+    // Fournisseurs : seuls ceux du référentiel clients de la société active sont montrés.
+    const a = await prisma.article.findFirst({
+      where: { id, societeId: catalogue() },
+      include: { famille: true, fournisseurs: { where: { fournisseur: { societeId: societeActive().idClients } }, include: { fournisseur: { select: { id: true, code: true, raisonSociale: true } } } } },
     });
     return a ? presenter(a) : reply.code(404).send({ message: "Article introuvable." });
   });
 
+  /** La famille choisie doit appartenir au catalogue de la société active. */
+  async function verifierFamille(tx: Prisma.TransactionClient, familleId: string | null | undefined) {
+    if (familleId && !(await tx.famille.findFirst({ where: { id: familleId, societeId: catalogue() }, select: { id: true } }))) {
+      throw Object.assign(new Error("Famille introuvable."), { statusCode: 400 });
+    }
+  }
+
   /** Articles existants qui ressemblent à la fiche (avant création). */
   async function doublons(fiche: { referenceFabricant?: string | null; codeBarres?: string | null; designation?: string | null }, sauf?: string) {
     const existants = await prisma.article.findMany({
-      where: sauf ? { id: { not: sauf } } : undefined,
+      where: { societeId: catalogue(), ...(sauf ? { id: { not: sauf } } : {}) },
       select: { id: true, code: true, designation: true, referenceNormalisee: true, codeBarres: true },
     });
     return chercherDoublons(fiche, existants);
@@ -157,12 +170,13 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
     const cree = await prisma.$transaction(async (tx) => {
       let code = data.code;
       if (!code) {
-        const famille = data.familleId ? await tx.famille.findUnique({ where: { id: data.familleId } }) : null;
+        const famille = data.familleId ? await tx.famille.findFirst({ where: { id: data.familleId, societeId: catalogue() } }) : null;
         const prefixe = famille?.code ?? "ART";
-        const existants = await tx.article.findMany({ where: { code: { startsWith: `${prefixe}-` } }, select: { code: true } });
+        const existants = await tx.article.findMany({ where: { societeId: catalogue(), code: { startsWith: `${prefixe}-` } }, select: { code: true } });
         code = prochainCode(prefixe, existants.map((e) => e.code));
       }
-      const a = await tx.article.create({ data: { ...data, code, referenceNormalisee: normaliserReference(data.referenceFabricant), codeBarres: data.codeBarres || null } });
+      await verifierFamille(tx, data.familleId);
+      const a = await tx.article.create({ data: { ...data, societeId: catalogue(), code, referenceNormalisee: normaliserReference(data.referenceFabricant), codeBarres: data.codeBarres || null } });
       await journaliser(tx, { utilisateur, action: "creation", objet: "Article", objetId: a.id, apres: a });
       return a;
     });
@@ -173,9 +187,10 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const data = champsArticle.partial().parse(req.body);
     verifierCodeBarres(data.codeBarres);
-    const avant = await prisma.article.findUnique({ where: { id } });
+    const avant = await prisma.article.findFirst({ where: { id, societeId: catalogue() } });
     if (!avant) return reply.code(404).send({ message: "Article introuvable." });
     const a = await prisma.$transaction(async (tx) => {
+      await verifierFamille(tx, data.familleId);
       const a = await tx.article.update({
         where: { id },
         data: { ...data, ...(data.referenceFabricant !== undefined ? { referenceNormalisee: normaliserReference(data.referenceFabricant) } : {}) },
@@ -191,7 +206,8 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
     const data = z
       .object({ fournisseurId: z.string().uuid(), referenceFournisseur: z.string().max(80).nullish(), prixAchatHT: montant.nullish(), delaiJours: z.number().int().min(0).max(365).nullish(), principal: z.boolean().default(false) })
       .parse(req.body);
-    const fournisseur = await prisma.tiers.findUnique({ where: { id: data.fournisseurId } });
+    if (!(await prisma.article.findFirst({ where: { id, societeId: catalogue() }, select: { id: true } }))) return reply.code(404).send({ message: "Article introuvable." });
+    const fournisseur = await prisma.tiers.findFirst({ where: { id: data.fournisseurId, societeId: societeActive().idClients } });
     if (!fournisseur || fournisseur.type !== "FOURNISSEUR") return reply.code(400).send({ message: "Ce tiers n'est pas un fournisseur." });
     const lien = await prisma.$transaction(async (tx) => {
       if (data.principal) await tx.articleFournisseur.updateMany({ where: { articleId: id }, data: { principal: false } });
@@ -205,7 +221,7 @@ export function routesArticles(app: FastifyInstance, prisma: PrismaClient, ia: F
   /** L'IA propose une fiche à partir d'une référence ou d'une ligne de document. Rien n'est enregistré ici. */
   app.post("/api/articles/proposition", async (req, reply) => {
     const { texte } = z.object({ texte: z.string().trim().min(2, "Saisissez une référence ou collez une ligne de document.").max(4000) }).parse(req.body);
-    const familles = await prisma.famille.findMany({ where: { actif: true }, select: { id: true, code: true, libelle: true } });
+    const familles = await prisma.famille.findMany({ where: { actif: true, societeId: catalogue() }, select: { id: true, code: true, libelle: true } });
     let proposition;
     try {
       proposition = await ia.proposer({ texte, familles });

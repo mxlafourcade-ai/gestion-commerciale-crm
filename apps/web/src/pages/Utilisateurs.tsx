@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
-import type { RoleUtilisateur, Utilisateur } from "../types";
+import type { RoleUtilisateur, SocieteResume, Utilisateur } from "../types";
 import { AlerteErreur, versErreur, type ErreurAffichee } from "../composants/AlerteErreur";
 import { Champ } from "../composants/Champ";
 import { ReglesMotDePasse, SaisieMotDePasseProvisoire } from "../composants/MotDePasse";
 import { useSession } from "../composants/Session";
 import { basculerDroit, droitsConformesAuRole, droitsDuRole, NOMS_DROITS, ORDRE_DROITS, resumeDroits } from "../utils/droits";
 import { genererMotDePasse, problemeMotDePasse } from "../utils/motDePasse";
+import { basculerSociete, memesSocietes } from "../utils/societes";
 
 const dateHeure = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Jamais";
@@ -15,8 +16,9 @@ type Mode = { type: "liste" } | { type: "creation" } | { type: "edition"; id: st
 
 /** Gestionnaire des utilisateurs : comptes, rôles, droits, mots de passe et sessions. */
 export function PageUtilisateurs() {
-  const { utilisateur: moi, roles } = useSession();
+  const { utilisateur: moi, roles, recharger } = useSession();
   const [utilisateurs, setUtilisateurs] = useState<Utilisateur[] | null>(null);
+  const [societes, setSocietes] = useState<SocieteResume[]>([]);
   const [mode, setMode] = useState<Mode>({ type: "liste" });
   const [erreur, setErreur] = useState<ErreurAffichee | null>(null);
   const [succes, setSucces] = useState<{ texte: string; motDePasse?: string } | null>(null);
@@ -32,6 +34,13 @@ export function PageUtilisateurs() {
   useEffect(() => {
     const ctrl = new AbortController();
     void charger(ctrl.signal);
+    // Toutes les sociétés, pour les cases « Sociétés autorisées ».
+    api
+      .listerSocietesAdmin(ctrl.signal)
+      .then(setSocietes)
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setErreur(versErreur(e));
+      });
     return () => ctrl.abort();
   }, []);
 
@@ -39,6 +48,7 @@ export function PageUtilisateurs() {
   const fini = async (texte: string, motDePasse?: string) => {
     setSucces({ texte, motDePasse });
     await charger();
+    await recharger(); // ses propres sociétés autorisées ont pu changer (sélecteur de la barre latérale)
   };
 
   return (
@@ -71,6 +81,7 @@ export function PageUtilisateurs() {
       {mode.type === "creation" && (
         <FormulaireCreation
           roles={roles}
+          societes={societes}
           onAnnuler={() => setMode({ type: "liste" })}
           onCree={async (u, mdp) => {
             setMode({ type: "liste" });
@@ -85,6 +96,7 @@ export function PageUtilisateurs() {
           u={enEdition}
           moi={moi.id === enEdition.id}
           roles={roles}
+          societes={societes}
           onFermer={() => setMode({ type: "liste" })}
           onFini={fini}
         />
@@ -97,6 +109,7 @@ export function PageUtilisateurs() {
               <tr>
                 <th>Nom</th>
                 <th>Rôle et droits</th>
+                <th>Sociétés</th>
                 <th>État</th>
                 <th>Dernière connexion</th>
                 <th className="nombre">Sessions</th>
@@ -117,6 +130,13 @@ export function PageUtilisateurs() {
                     {roles[u.role]?.libelle ?? u.role}
                     {!droitsConformesAuRole(roles, u.role, u.droits) && <span className="badge neutre" title="Droits ajustés à la main">personnalisés</span>}
                     <div className="discret">{resumeDroits(u.droits)}</div>
+                  </td>
+                  <td>
+                    {u.societes?.length ? (
+                      <span title={u.societes.map((x) => `${x.code} — ${x.raisonSociale}`).join("\n")}>{u.societes.map((x) => x.code).join(", ")}</span>
+                    ) : (
+                      <span className="badge etat-bloque">Aucune</span>
+                    )}
                   </td>
                   <td>
                     <EtatCompte u={u} />
@@ -215,6 +235,30 @@ function CasesDroits(props: { droits: string[]; onChange: (d: string[]) => void;
   );
 }
 
+/** Cases à cocher des sociétés auxquelles l'utilisateur a accès (au moins une). */
+function CasesSocietes(props: { societes: SocieteResume[]; ids: string[]; onChange: (ids: string[]) => void }) {
+  const ordre = props.societes.map((s) => s.id);
+  return (
+    <fieldset className="cases-droits">
+      <legend>Sociétés autorisées</legend>
+      <p className="discret">L'utilisateur choisit sa société de travail parmi celles-ci, dans la barre latérale.</p>
+      <ul>
+        {props.societes.map((s) => (
+          <li key={s.id}>
+            <label>
+              <input type="checkbox" checked={props.ids.includes(s.id)} onChange={(e) => props.onChange(basculerSociete(props.ids, s.id, e.target.checked, ordre))} />
+              <span>
+                <strong>{s.code}</strong>
+                <small className="discret"> — {s.raisonSociale}</small>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
+
 function ChoixRole({ id, role, roles, onChange }: { id: string; role: string; roles: Record<string, { libelle: string }>; onChange: (r: RoleUtilisateur) => void }) {
   return (
     <select id={id} value={role} onChange={(e) => onChange(e.target.value as RoleUtilisateur)}>
@@ -227,13 +271,16 @@ function ChoixRole({ id, role, roles, onChange }: { id: string; role: string; ro
   );
 }
 
-function FormulaireCreation(props: { roles: Record<string, { libelle: string; droits: string[] }>; onAnnuler: () => void; onCree: (u: Utilisateur, motDePasse: string) => Promise<void> }) {
+function FormulaireCreation(props: { roles: Record<string, { libelle: string; droits: string[] }>; societes: SocieteResume[]; onAnnuler: () => void; onCree: (u: Utilisateur, motDePasse: string) => Promise<void> }) {
   const [identifiant, setIdentifiant] = useState("");
   const [nom, setNom] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<RoleUtilisateur>("COMMERCIAL");
   const [droits, setDroits] = useState<string[]>(() => droitsDuRole(props.roles, "COMMERCIAL"));
   const [motDePasse, setMotDePasse] = useState(() => genererMotDePasse());
+  const { societe } = useSession();
+  // Par défaut : la société de travail de l'administrateur.
+  const [societeIds, setSocieteIds] = useState<string[]>(() => (societe ? [societe.id] : []));
   const [erreur, setErreur] = useState<ErreurAffichee | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
@@ -246,10 +293,11 @@ function FormulaireCreation(props: { roles: Record<string, { libelle: string; dr
     if (!nom.trim()) erreurs.push("Nom : obligatoire.");
     const probleme = problemeMotDePasse(motDePasse, ident);
     if (probleme) erreurs.push(`Mot de passe provisoire : ${probleme}`);
+    if (!societeIds.length) erreurs.push("Sociétés autorisées : cochez au moins une société.");
     if (erreurs.length) return setErreur({ message: "Le compte ne peut pas être créé :", details: erreurs });
     setEnvoi(true);
     try {
-      const u = await api.creerUtilisateur({ identifiant: ident, nom: nom.trim(), email: email.trim() || null, role, droits, motDePasse });
+      const u = await api.creerUtilisateur({ identifiant: ident, nom: nom.trim(), email: email.trim() || null, role, droits, societeIds, motDePasse });
       await props.onCree(u, motDePasse);
     } catch (err) {
       setErreur(versErreur(err));
@@ -297,6 +345,7 @@ function FormulaireCreation(props: { roles: Record<string, { libelle: string; dr
         </div>
       </fieldset>
       <CasesDroits droits={droits} onChange={setDroits} />
+      <CasesSocietes societes={props.societes} ids={societeIds} onChange={setSocieteIds} />
       <AlerteErreur erreur={erreur} />
       <div className="actions pied">
         <button type="submit" className="bouton principal" disabled={envoi}>
@@ -314,6 +363,7 @@ function FicheUtilisateur(props: {
   u: Utilisateur;
   moi: boolean;
   roles: Record<string, { libelle: string; droits: string[] }>;
+  societes: SocieteResume[];
   onFermer: () => void;
   onFini: (texte: string, motDePasse?: string) => Promise<void>;
 }) {
@@ -322,11 +372,14 @@ function FicheUtilisateur(props: {
   const [email, setEmail] = useState(u.email ?? "");
   const [role, setRole] = useState<RoleUtilisateur>(u.role);
   const [droits, setDroits] = useState<string[]>(u.droits);
+  const societesAvant = (u.societes ?? []).map((s) => s.id);
+  const [societeIds, setSocieteIds] = useState<string[]>(societesAvant);
   const [reinit, setReinit] = useState<string | null>(null);
   const [erreur, setErreur] = useState<ErreurAffichee | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
-  const modifie = nom !== u.nom || email !== (u.email ?? "") || role !== u.role || droits.join() !== ORDRE_DROITS.filter((d) => u.droits.includes(d)).join();
+  const modifie =
+    nom !== u.nom || email !== (u.email ?? "") || role !== u.role || droits.join() !== ORDRE_DROITS.filter((d) => u.droits.includes(d)).join() || !memesSocietes(societeIds, societesAvant);
 
   async function agir(action: () => Promise<unknown>, texte: string, motDePasse?: string) {
     setErreur(null);
@@ -344,12 +397,14 @@ function FicheUtilisateur(props: {
   function enregistrer(e: FormEvent) {
     e.preventDefault();
     if (!nom.trim()) return setErreur({ message: "Nom : obligatoire.", details: [] });
+    if (!societeIds.length) return setErreur({ message: "Sociétés autorisées : cochez au moins une société.", details: [] });
     // Modification partielle : on n'envoie que ce qui a changé.
     const data: Parameters<typeof api.modifierUtilisateur>[1] = {};
     if (nom.trim() !== u.nom) data.nom = nom.trim();
     if (email.trim() !== (u.email ?? "")) data.email = email.trim() || null;
     if (role !== u.role) data.role = role;
     if (role !== u.role || droits.join() !== ORDRE_DROITS.filter((d) => u.droits.includes(d)).join()) data.droits = droits;
+    if (!memesSocietes(societeIds, societesAvant)) data.societeIds = societeIds;
     void agir(() => api.modifierUtilisateur(u.id, data), `Compte « ${u.identifiant} » enregistré. Les nouveaux droits s'appliquent immédiatement.`);
   }
 
@@ -413,6 +468,7 @@ function FicheUtilisateur(props: {
           </div>
         </fieldset>
         <CasesDroits droits={droits} onChange={setDroits} bloque={props.moi ? ["administration"] : undefined} raisonBloque="Vous ne pouvez pas retirer vos propres droits d'administration." />
+        <CasesSocietes societes={props.societes} ids={societeIds} onChange={setSocieteIds} />
         <div className="actions">
           <button type="submit" className="bouton principal" disabled={envoi || !modifie}>
             {envoi ? "Enregistrement…" : "Enregistrer"}

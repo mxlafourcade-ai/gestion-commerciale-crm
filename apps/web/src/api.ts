@@ -43,6 +43,10 @@ import type {
   Reglement,
   ReglementSaisi,
   ResultatImport,
+  SocieteAdmin,
+  SocieteAutorisee,
+  SocieteCreee,
+  SocieteModifiee,
   SocieteSaisie,
   StatutPiece,
   StatutPreparation,
@@ -172,6 +176,11 @@ const LIBELLES: Record<string, string> = {
   lienTeams: "Lien de la réunion Teams",
   outlookEventId: "Événement Outlook",
   teamsJoinUrl: "Lien Teams",
+  societeIds: "Sociétés autorisées",
+  societeId: "Société",
+  clientsDeId: "Clients partagés avec",
+  catalogueDeId: "Catalogue partagé avec",
+  stockDeId: "Stock partagé avec",
 };
 
 /**
@@ -403,6 +412,20 @@ export const api = {
   lireSociete: (signal?: AbortSignal) => requete<Emetteur | null>("/api/societe", { signal }),
 
   modifierSociete: (data: SocieteSaisie) => requete<Emetteur>("/api/societe", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  // --- Sociétés (multi-société) ---
+
+  /** Sociétés auxquelles l'utilisateur connecté a accès, avec la société active. */
+  listerMesSocietes: (signal?: AbortSignal) => requete<SocieteAutorisee[]>("/api/societes", { signal }),
+
+  /** Change la société de travail de la session. */
+  changerSociete: (societeId: string) => requete<SocieteAutorisee>("/api/session/societe", enJson("POST", { societeId })),
+
+  listerSocietesAdmin: (signal?: AbortSignal) => requete<SocieteAdmin[]>("/api/admin/societes", { signal }),
+
+  creerSocieteAdmin: (data: SocieteCreee) => requete<SocieteAdmin>("/api/admin/societes", enJson("POST", data)),
+
+  modifierSocieteAdmin: (id: string, data: SocieteModifiee) => requete<SocieteAdmin>(`/api/admin/societes/${encodeURIComponent(id)}`, enJson("PUT", data)),
 
   // --- Stock ---
 
