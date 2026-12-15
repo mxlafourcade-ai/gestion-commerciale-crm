@@ -26,7 +26,7 @@ export function MenuUtilisateur() {
         <span className="pastille" aria-hidden="true">
           {utilisateur.nom.trim().charAt(0).toUpperCase()}
         </span>
-        {utilisateur.nom}
+        <span className="nom-compte">{utilisateur.nom}</span>
       </summary>
       <div className="menu-deroulant">
         <p className="discret">

@@ -1,4 +1,4 @@
-import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { ListeClients } from "./pages/ListeClients";
 import { FicheClient } from "./pages/FicheClient";
 import { ImportClients } from "./pages/ImportClients";
@@ -33,7 +33,7 @@ import { AgendaOutlook } from "./pages/crm/AgendaOutlook";
 import { ParametresMicrosoft } from "./pages/ParametresMicrosoft";
 import { EnvoiAudiosEnAttente } from "./composants/EnvoiAudio";
 import { FournisseurSession, useSession } from "./composants/Session";
-import { MenuUtilisateur } from "./composants/MenuUtilisateur";
+import { BarreLaterale } from "./composants/BarreLaterale";
 import { droitPourPage } from "./utils/droits";
 
 /** Choisit l'écran selon l'état de connexion : premier compte, connexion, mot de passe à changer, ou l'application. */
@@ -84,40 +84,18 @@ function AccesRefuse({ droit }: { droit: string }) {
 function Application() {
   const { pathname } = useLocation();
   const { peut } = useSession();
-  const facturesActif = pathname.startsWith("/factures") || pathname.startsWith("/avoirs");
   const droitPage = droitPourPage(pathname);
   return (
-    <>
-      <header className="entete">
-        <Link to="/clients" className="marque">
-          Gestion commerciale
-        </Link>
-        <nav>
-          <NavLink to="/clients" end>
-            Clients
-          </NavLink>
-          {peut("clients") && <NavLink to="/clients/import">Import</NavLink>}
-          <NavLink to="/crm">CRM</NavLink>
-          <NavLink to="/articles">Articles</NavLink>
-          <NavLink to="/devis">Devis</NavLink>
-          <NavLink to="/commandes">Commandes</NavLink>
-          <NavLink to="/preparations">Préparations</NavLink>
-          <NavLink to="/stock">Stock</NavLink>
-          <NavLink to="/factures" className={() => (facturesActif ? "active" : undefined)}>
-            Factures
-          </NavLink>
-          <NavLink to="/reglements">Règlements</NavLink>
-          {peut("comptabilite") && <NavLink to="/comptabilite">Comptabilité</NavLink>}
-        </nav>
-        <MenuUtilisateur />
-      </header>
+    <div className="cadre">
+      <BarreLaterale />
+      <div className="zone-principale">
       <EnvoiAudiosEnAttente />
       <main className="contenu">
         {droitPage && !peut(droitPage) ? (
           <AccesRefuse droit={droitPage} />
         ) : (
           <Routes>
-            <Route path="/" element={<Navigate to="/clients" replace />} />
+            <Route path="/" element={<Navigate to="/crm" replace />} />
             <Route path="/clients" element={<ListeClients />} />
             <Route path="/clients/nouveau" element={<FicheClient />} />
             <Route path="/clients/import" element={<ImportClients />} />
@@ -169,7 +147,8 @@ function Application() {
           </Routes>
         )}
       </main>
-    </>
+      </div>
+    </div>
   );
 }
 

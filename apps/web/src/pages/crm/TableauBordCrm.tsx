@@ -51,7 +51,7 @@ export function TableauBordCrm() {
   return (
     <section className="page-crm">
       <div className="titre-page">
-        <h1>CRM</h1>
+        <h1>Tableau de bord</h1>
         {peutVendre && (
           <div className="actions">
             <Link to={lienNouvelleActivite({ type: "TACHE", retour: "/crm" })} className="bouton">
