@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
-import type { Article, Depot, FournisseurResume, LigneOperationStock } from "../types";
+import type { AnalyseBL, Article, Depot, FournisseurRapproche, FournisseurResume, LigneAnalyseBL, LigneOperationStock } from "../types";
 import { AlerteErreur, versErreur, type ErreurAffichee } from "../composants/AlerteErreur";
 import { Champ } from "../composants/Champ";
 import { RechercheCatalogue } from "../composants/RechercheCatalogue";
 import { SaisieSeries } from "../composants/SaisieSeries";
+import { ImportBonLivraison } from "../composants/ImportBonLivraison";
 import { lireNombre, versSaisie } from "../utils/prix";
 import { erreursLigne, quantite, quantiteLigne } from "../utils/stock";
+import { fusionnerLigneLue, LIBELLES_CONFIANCE_BL, LIBELLES_MOTIF_BL, libelleLigneLue, lienAssistantArticle } from "../utils/receptionBL";
 
 export type TypeOperation = "reception" | "sortie" | "retour" | "transfert";
 
@@ -46,6 +48,19 @@ interface LigneOp {
   series: string[];
 }
 
+/** Ligne du bon de livraison que l'IA n'a pas rapprochée d'un article stocké : à choisir par l'utilisateur. */
+interface LigneARapprocher {
+  cle: string;
+  lue: LigneAnalyseBL;
+}
+
+/** Ce que la lecture du bon a laissé à vérifier (hors lignes à rapprocher). */
+interface RetourLecture {
+  alertes: string[];
+  fournisseurLu: string | null;
+  candidatsFournisseur: FournisseurRapproche[];
+}
+
 let compteur = 0;
 const ouNull = (s: string) => (s.trim() === "" ? null : s.trim());
 
@@ -66,6 +81,8 @@ export function OperationStock({ type }: { type: TypeOperation }) {
   const [erreur, setErreur] = useState<ErreurAffichee | null>(null);
   const [succes, setSucces] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  const [lecture, setLecture] = useState<RetourLecture | null>(null);
+  const [aRapprocher, setARapprocher] = useState<LigneARapprocher[]>([]);
   const rechercheRef = useRef<HTMLInputElement>(null);
   const champs = useRef(new Map<string, HTMLInputElement>());
   const [focusApres, setFocusApres] = useState<string | null>(null);
@@ -149,6 +166,61 @@ export function OperationStock({ type }: { type: TypeOperation }) {
     setSucces(null);
   };
 
+  /** Ajoute au formulaire une ligne lue sur le bon de livraison (fusionnée avec la ligne du même article). */
+  const ajouterLue = (a: Article, lue: { quantite: number | null; series: string[] }) => {
+    const cle = `op${++compteur}`;
+    setLignes((ls) => {
+      const existante = ls.find((x) => x.article.id === a.id) ?? null;
+      const f = fusionnerLigneLue(existante, lue, a.suiviSerie);
+      if (existante) return ls.map((x) => (x.cle === existante.cle ? { ...x, ...f } : x));
+      return [...ls, { cle, article: a, quantite: f.quantite, prix: versSaisie(a.prixAchatHT), series: f.series }];
+    });
+  };
+
+  /** Pré-remplit le formulaire avec la lecture du bon de livraison. Rien n'est enregistré ici. */
+  async function appliquerAnalyse(r: AnalyseBL) {
+    setSucces(null);
+    setErreur(null);
+    if (r.fournisseur.propose) setFournisseurId(r.fournisseur.propose.id);
+    if (r.numeroBL) setReference(r.numeroBL.slice(0, 80));
+    if (r.commentaire) setCommentaire((c) => (c.trim() ? c : r.commentaire!.slice(0, 500)));
+    const ids = [...new Set(r.lignes.map((l) => l.articleId).filter((id): id is string => !!id))];
+    const articles = new Map<string, Article>();
+    await Promise.all(ids.map((id) => api.lireArticle(id).then((a) => articles.set(id, a), () => undefined)));
+    const alertes = [...r.alertes];
+    const restantes: LigneARapprocher[] = [];
+    for (const l of r.lignes) {
+      const a = l.articleId ? articles.get(l.articleId) : undefined;
+      if (!a || a.type !== "STOCKE") {
+        restantes.push({ cle: `ar${++compteur}`, lue: l });
+        continue;
+      }
+      ajouterLue(a, { quantite: l.quantite, series: l.series });
+      if (a.suiviSerie && l.quantite == null) alertes.push(`${a.code} : quantité illisible, elle suit le nombre de numéros de série.`);
+      if (l.confiance === "moyenne" && l.motif) alertes.push(`${a.code} reconnu par ${LIBELLES_MOTIF_BL[l.motif]} (${LIBELLES_CONFIANCE_BL.moyenne.toLowerCase()}) : vérifiez qu'il s'agit du bon article.`);
+      if (!a.suiviSerie && l.quantite == null) alertes.push(`${a.code} : quantité illisible, saisissez-la.`);
+      alertes.push(...l.alertes.filter((x) => !/^Quantité livrée illisible/.test(x)).map((x) => `${a.code} : ${x}`));
+    }
+    setARapprocher(restantes);
+    setLecture({ alertes, fournisseurLu: r.fournisseur.propose ? null : r.fournisseur.lu.nom, candidatsFournisseur: r.fournisseur.propose ? [] : r.fournisseur.candidats });
+  }
+
+  /** Rapproche une ligne du bon d'un article choisi (candidat ou recherche dans le catalogue). */
+  async function rapprocher(ligne: LigneARapprocher, articleOuId: Article | string) {
+    try {
+      const a = typeof articleOuId === "string" ? await api.lireArticle(articleOuId) : articleOuId;
+      if (a.type !== "STOCKE") {
+        setErreur({ message: `${a.code} (${a.designation}) n'est pas un article stocké : il ne se gère pas en stock.`, details: [] });
+        return;
+      }
+      setErreur(null);
+      ajouterLue(a, { quantite: ligne.lue.quantite, series: ligne.lue.series });
+      setARapprocher((ls) => ls.filter((x) => x.cle !== ligne.cle));
+    } catch (e) {
+      setErreur(versErreur(e));
+    }
+  }
+
   const enStock = (articleId: string) => (sortante ? stocks[articleId]?.[depotId] : undefined);
   const numerosProposes = (articleId: string) => {
     const liste = proposes[articleId];
@@ -166,6 +238,7 @@ export function OperationStock({ type }: { type: TypeOperation }) {
     }
     if (type === "sortie" && commentaire.trim().length < 3) e.push("Indiquez la raison de la sortie (casse, perte, usage interne…).");
     if (!lignes.length) e.push("Ajoutez au moins un article.");
+    if (aRapprocher.length) e.push(`${aRapprocher.length} ligne(s) du bon de livraison restent à rapprocher : choisissez l'article ou ignorez la ligne.`);
     for (const l of lignes) {
       e.push(...erreursLigne({ code: l.article.code, suiviSerie: l.article.suiviSerie, quantite: l.quantite, series: l.series, enStock: enStock(l.article.id) }));
       if (type === "reception" && lireNombre(l.prix, 4) === "invalide") e.push(`${l.article.code} : prix d'achat invalide.`);
@@ -201,6 +274,8 @@ export function OperationStock({ type }: { type: TypeOperation }) {
       setCommentaire("");
       setStocks({});
       setProposes({});
+      setLecture(null);
+      setARapprocher([]);
       rechercheRef.current?.focus();
     } catch (e) {
       setErreur(versErreur(e));
@@ -227,6 +302,8 @@ export function OperationStock({ type }: { type: TypeOperation }) {
           {succes} <Link to="/stock">Voir le stock</Link>
         </p>
       )}
+
+      {type === "reception" && <ImportBonLivraison onAnalyse={appliquerAnalyse} desactive={envoi} />}
 
       <form className="formulaire" onSubmit={enregistrer}>
         <fieldset>
@@ -292,6 +369,41 @@ export function OperationStock({ type }: { type: TypeOperation }) {
             </Champ>
           </div>
         </fieldset>
+
+        {lecture && (lecture.alertes.length > 0 || lecture.candidatsFournisseur.length > 0) && (
+          <div className="alerte avertissement lecture-bl" role="status">
+            <p>
+              <strong>À vérifier après la lecture du bon de livraison :</strong>
+            </p>
+            <ul>
+              {lecture.alertes.map((a, i) => (
+                <li key={i}>{a}</li>
+              ))}
+            </ul>
+            {lecture.candidatsFournisseur.length > 0 && (
+              <p className="choix-fournisseur-bl">
+                Fournisseur lu{lecture.fournisseurLu ? ` « ${lecture.fournisseurLu} »` : ""}, s'agit-il de :{" "}
+                {lecture.candidatsFournisseur.map((f) => (
+                  <button key={f.id} type="button" className={`bouton petit${fournisseurId === f.id ? " principal" : ""}`} aria-pressed={fournisseurId === f.id} onClick={() => setFournisseurId(f.id)}>
+                    {f.raisonSociale}
+                  </button>
+                ))}
+              </p>
+            )}
+          </div>
+        )}
+
+        {aRapprocher.length > 0 && (
+          <fieldset className="a-rapprocher">
+            <legend>À rapprocher ({aRapprocher.length})</legend>
+            <p className="aide">Lignes du bon de livraison sans article reconnu dans votre catalogue : choisissez l'article, cherchez-le, ou créez-le avec l'IA puis cherchez-le ici.</p>
+            <ul className="liste-a-rapprocher">
+              {aRapprocher.map((l) => (
+                <LigneARapprocherVue key={l.cle} ligne={l} onArticle={(a) => void rapprocher(l, a)} onIgnorer={() => setARapprocher((ls) => ls.filter((x) => x.cle !== l.cle))} />
+              ))}
+            </ul>
+          </fieldset>
+        )}
 
         <fieldset className="lignes-stock">
           <legend>Articles</legend>
@@ -413,3 +525,51 @@ export function OperationStock({ type }: { type: TypeOperation }) {
 }
 
 const versSaisieQuantite = (v: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3, useGrouping: false }).format(v);
+
+/** Une ligne du bon non rapprochée : candidats, recherche dans le catalogue, création assistée ou abandon. */
+function LigneARapprocherVue({ ligne, onArticle, onIgnorer }: { ligne: LigneARapprocher; onArticle: (a: Article | string) => void; onIgnorer: () => void }) {
+  const champ = useRef<HTMLInputElement>(null);
+  const l = ligne.lue;
+  const detail = [
+    l.quantite != null ? `Qté livrée : ${quantite(l.quantite)}` : "Qté illisible",
+    l.series.length ? `${l.series.length} n° de série : ${l.series.slice(0, 5).join(", ")}${l.series.length > 5 ? "…" : ""}` : null,
+    l.extrait.ean ? `EAN ${l.extrait.ean}` : null,
+  ].filter(Boolean);
+  return (
+    <li className="ligne-a-rapprocher">
+      <div className="titre-a-rapprocher">
+        <strong>{libelleLigneLue(l.extrait)}</strong>
+        <span className="discret"> — {detail.join(" · ")}</span>
+      </div>
+      {l.alertes.length > 0 && (
+        <ul className="alertes-ligne">
+          {l.alertes.map((a, i) => (
+            <li key={i}>{a}</li>
+          ))}
+        </ul>
+      )}
+      {l.candidats.length > 0 && (
+        <div className="candidats-bl">
+          <span className="discret">Articles possibles :</span>
+          {l.candidats.map((c) => (
+            <button key={c.id} type="button" className="bouton petit" title={`${LIBELLES_MOTIF_BL[c.motif]} — ${LIBELLES_CONFIANCE_BL[c.confiance].toLowerCase()}`} onClick={() => onArticle(c.id)}>
+              {c.code} — {c.designation}
+              {c.type !== "STOCKE" && <span className="badge alerte-badge">Non stocké</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="recherche-a-rapprocher">
+        <RechercheCatalogue champ={champ} stock choix libelle="Chercher l'article dans le catalogue" onArticle={(a) => onArticle(a)} />
+      </div>
+      <div className="actions">
+        <a className="bouton petit" href={lienAssistantArticle(l.texteAssistant || libelleLigneLue(l.extrait))} target="_blank" rel="noopener">
+          Créer l'article avec l'IA
+        </a>
+        <button type="button" className="bouton petit" onClick={onIgnorer}>
+          Ignorer cette ligne
+        </button>
+      </div>
+    </li>
+  );
+}

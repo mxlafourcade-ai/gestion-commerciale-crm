@@ -1,4 +1,5 @@
 import type {
+  AnalyseBL,
   Activite,
   ActiviteSaisie,
   EtapeOpportunite,
@@ -447,6 +448,13 @@ export const api = {
 
   receptionner: (data: { depotId: string; fournisseurId?: string | null; reference?: string | null; commentaire?: string | null; lignes: LigneOperationStock[] }) =>
     requete<{ groupe: string }>("/api/stock/receptions", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),
+
+  /** Fait lire un bon de livraison (photo ou PDF) par l'IA. Rien n'est enregistré ; le fichier n'est pas conservé. */
+  analyserBonLivraison: (fichier: Blob, nomFichier: string, signal?: AbortSignal) => {
+    const form = new FormData();
+    form.append("fichier", fichier, nomFichier);
+    return requete<AnalyseBL>("/api/stock/reception/analyse-bl", { method: "POST", body: form, signal });
+  },
 
   sortirStock: (data: { depotId: string; commentaire: string; lignes: LigneOperationStock[] }) =>
     requete<{ groupe: string }>("/api/stock/sorties", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(data) }),

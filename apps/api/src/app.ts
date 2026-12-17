@@ -19,9 +19,11 @@ import { ServiceMicrosoft } from "./microsoft/graph.js";
 import { transcripteurParDefaut, type Transcripteur } from "./ia/transcription.js";
 import { analyseurParDefaut, type AnalyseurRDV } from "./ia/analyseRdv.js";
 import { fournisseurParDefaut, type FournisseurIA } from "./ia/propositionArticle.js";
+import { lecteurBLParDefaut, type LecteurBL } from "./ia/lectureBL.js";
+import { routesReceptionBL } from "./routes/receptionBL.js";
 import { confianceProxy, servirFront } from "./production.js";
 
-export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA; analyseur?: AnalyseurRDV; transcripteur?: Transcripteur; fetchMicrosoft?: typeof fetch; sansAuthentification?: boolean } = {}) {
+export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA; lecteurBL?: LecteurBL; analyseur?: AnalyseurRDV; transcripteur?: Transcripteur; fetchMicrosoft?: typeof fetch; sansAuthentification?: boolean } = {}) {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: confianceProxy() });
   app.register(cors, { origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" });
   app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
@@ -57,6 +59,7 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   app.register(async (scope) => routesClients(scope, prisma));
   app.register(async (scope) => routesPieces(scope, prisma));
   app.register(async (scope) => routesStock(scope, prisma));
+  app.register(async (scope) => routesReceptionBL(scope, prisma, options.lecteurBL ?? lecteurBLParDefaut()));
   app.register(async (scope) => routesPreparations(scope, prisma));
   app.register(async (scope) => routesComptabilite(scope, prisma));
   app.register(async (scope) => routesUtilisateurs(scope, prisma));

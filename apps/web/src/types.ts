@@ -867,3 +867,58 @@ export interface EvenementOutlook {
   /** Activité déjà créée depuis cet événement. */
   activiteId: string | null;
 }
+
+// ---------- Réception assistée : lecture d'un bon de livraison par l'IA ----------
+
+export type ConfianceLecture = "haute" | "moyenne" | "faible";
+export type MotifRapprochement = "codeBarres" | "referenceFabricant" | "referenceFournisseur" | "code" | "designation";
+
+export interface FournisseurRapproche {
+  id: string;
+  code: string;
+  raisonSociale: string;
+  motif: "siren" | "tva" | "nom";
+  confiance: ConfianceLecture;
+}
+
+export interface CandidatArticleBL {
+  id: string;
+  code: string;
+  designation: string;
+  suiviSerie: boolean;
+  type: string;
+  motif: MotifRapprochement;
+  confiance: ConfianceLecture;
+}
+
+export interface LigneLueBL {
+  referenceFabricant: string | null;
+  referenceFournisseur: string | null;
+  designation: string | null;
+  quantite: number | null;
+  numerosSerie: string[];
+  ean: string | null;
+}
+
+export interface LigneAnalyseBL {
+  extrait: LigneLueBL;
+  articleId: string | null;
+  confiance: ConfianceLecture | null;
+  motif: MotifRapprochement | null;
+  candidats: CandidatArticleBL[];
+  quantite: number | null;
+  series: string[];
+  alertes: string[];
+  texteAssistant: string;
+}
+
+/** Réponse de POST /api/stock/reception/analyse-bl : rien n'est enregistré, l'écran est pré-rempli. */
+export interface AnalyseBL {
+  fournisseur: { lu: { nom: string | null; siren: string | null; tva: string | null }; propose: FournisseurRapproche | null; candidats: FournisseurRapproche[] };
+  numeroBL: string | null;
+  date: string | null;
+  numeroCommandeClient: string | null;
+  commentaire: string | null;
+  lignes: LigneAnalyseBL[];
+  alertes: string[];
+}
