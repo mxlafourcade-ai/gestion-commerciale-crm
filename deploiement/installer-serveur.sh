@@ -156,8 +156,11 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
 CONF
+  # Sur Ubuntu 24.04, SSH démarre à la demande (ssh.socket) : le dossier /run/sshd n'existe pas
+  # tant qu'aucune connexion n'a eu lieu, et « sshd -t » échouerait sans lui.
+  mkdir -p /run/sshd
   sshd -t
-  systemctl reload ssh 2> /dev/null || systemctl restart ssh
+  if systemctl is-active --quiet ssh; then systemctl reload ssh; fi
   info "$cles_valides clé(s) SSH installée(s) pour « $UTILISATEUR »."
   alerte "Connexion SSH par mot de passe DÉSACTIVÉE, connexion directe de root DÉSACTIVÉE.
     Avant de fermer cette fenêtre, ouvrez-en une autre et vérifiez que ceci fonctionne :
