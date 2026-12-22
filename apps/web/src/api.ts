@@ -25,11 +25,13 @@ import type {
   EvenementOutlook,
   ClientSaisi,
   Depot,
+  EtatCatalogueFournisseur,
   Famille,
   FicheStock,
   FournisseurResume,
   LienFournisseur,
   LienFournisseurSaisi,
+  LigneCatalogue,
   LigneEtatStock,
   LigneOperationStock,
   LotExport,
@@ -136,6 +138,10 @@ const LIBELLES: Record<string, string> = {
   factureId: "Facture",
   motif: "Motif",
   compteComptable: "Compte tiers comptable",
+  siteWeb: "Site internet",
+  site: "Site internet",
+  gammeIds: "Gammes",
+  ligneIds: "Articles",
   identifiant: "Identifiant",
   nom: "Nom",
   email: "E-mail",
@@ -365,6 +371,21 @@ export const api = {
 
   proposerArticle: (texte: string, signal?: AbortSignal) =>
     requete<PropositionArticle>("/api/articles/proposition", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ texte }), signal }),
+
+  // --- Catalogue d'un fournisseur lu sur son site ---
+
+  lireCatalogueFournisseur: (fournisseurId: string, signal?: AbortSignal) => requete<EtatCatalogueFournisseur>(`/api/fournisseurs/${encodeURIComponent(fournisseurId)}/catalogue`, { signal }),
+
+  chercherGammes: (fournisseurId: string, site: string) => requete<{ id: string }>(`/api/fournisseurs/${encodeURIComponent(fournisseurId)}/catalogue`, enJson("POST", { site })),
+
+  lireGammes: (importId: string, gammeIds: string[]) => requete<{ id: string }>(`/api/fournisseurs/catalogues/${encodeURIComponent(importId)}/lire`, enJson("POST", { gammeIds })),
+
+  arreterCatalogue: (importId: string) => requete<{ ok: boolean }>(`/api/fournisseurs/catalogues/${encodeURIComponent(importId)}/arreter`, enJson("POST", {})),
+
+  listerLignesCatalogue: (importId: string) => requete<LigneCatalogue[]>(`/api/fournisseurs/catalogues/${encodeURIComponent(importId)}/lignes`),
+
+  creerArticlesCatalogue: (importId: string, ligneIds: string[]) =>
+    requete<{ crees: number; rattaches: number }>(`/api/fournisseurs/catalogues/${encodeURIComponent(importId)}/creer`, enJson("POST", { ligneIds })),
 
   listerPieces: (filtres: { type: TypePiece; statut?: string; q?: string; clientId?: string; impayees?: boolean }, signal?: AbortSignal) => {
     const p = new URLSearchParams({ type: filtres.type });

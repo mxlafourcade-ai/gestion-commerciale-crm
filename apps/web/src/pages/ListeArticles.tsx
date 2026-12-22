@@ -75,6 +75,9 @@ export function ListeArticles() {
             <Link to="/articles/assistant" className="bouton">
               Créer avec l'IA
             </Link>
+            <Link to="/articles/fournisseur" className="bouton">
+              Depuis le site d'un fournisseur
+            </Link>
           </div>
         )}
       </div>

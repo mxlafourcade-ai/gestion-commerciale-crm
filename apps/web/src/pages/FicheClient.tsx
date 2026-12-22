@@ -24,6 +24,7 @@ interface Formulaire {
   conditionsPaiement: string;
   grilleTarifaire: string;
   compteComptable: string;
+  siteWeb: string;
 }
 
 const VIDE: Formulaire = {
@@ -42,6 +43,7 @@ const VIDE: Formulaire = {
   conditionsPaiement: "",
   grilleTarifaire: "",
   compteComptable: "",
+  siteWeb: "",
 };
 
 function depuisTiers(t: Tiers): Formulaire {
@@ -61,6 +63,7 @@ function depuisTiers(t: Tiers): Formulaire {
     conditionsPaiement: t.conditionsPaiement ?? "",
     grilleTarifaire: t.grilleTarifaire ?? "",
     compteComptable: t.compteComptable ?? "",
+    siteWeb: t.siteWeb ?? "",
   };
 }
 
@@ -83,6 +86,7 @@ function versApi(f: Formulaire): ClientSaisi {
     conditionsPaiement: ouNull(f.conditionsPaiement),
     grilleTarifaire: ouNull(f.grilleTarifaire),
     compteComptable: ouNull(f.compteComptable.replace(/\s/g, "").toUpperCase()),
+    siteWeb: ouNull(f.siteWeb),
   };
 }
 
@@ -97,6 +101,7 @@ function FormulaireClient({ id }: { id?: string }) {
   const location = useLocation();
   const creation = !id;
   const peutModifier = usePeut("clients");
+  const peutCatalogue = usePeut("catalogue");
   const [form, setForm] = useState<Formulaire>(VIDE);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [chargement, setChargement] = useState(!creation);
@@ -136,7 +141,7 @@ function FormulaireClient({ id }: { id?: string }) {
     try {
       if (creation) {
         const cree = await api.creerClient(versApi(form));
-        navigate(`/clients/${cree.id}`, { replace: true, state: { succes: "Client créé." } });
+        navigate(`/clients/${cree.id}`, { replace: true, state: { succes: form.type === "FOURNISSEUR" ? "Fournisseur créé. Vous pouvez maintenant créer ses articles depuis son site." : "Client créé." } });
       } else {
         const t = await api.modifierClient(id, versApi(form));
         setForm(depuisTiers(t));
@@ -172,6 +177,13 @@ function FormulaireClient({ id }: { id?: string }) {
           {creation ? "Nouveau client" : form.raisonSociale || "Client"}
           {!creation && form.intraGroupe && <span className="badge">Groupe</span>}
         </h1>
+        {!creation && form.type === "FOURNISSEUR" && peutCatalogue && (
+          <div className="actions">
+            <Link to={`/articles/fournisseur/${id}`} className="bouton principal">
+              Créer ses articles depuis son site
+            </Link>
+          </div>
+        )}
       </div>
       {!creation && <OngletsClient id={id} />}
 
@@ -254,6 +266,9 @@ function FormulaireClient({ id }: { id?: string }) {
               </Champ>
               <Champ libelle="E-mail de facturation" large>
                 {(idc) => <input id={idc} type="email" value={form.emailFacturation} onChange={(e) => maj("emailFacturation", e.target.value)} autoComplete="email" />}
+              </Champ>
+              <Champ libelle="Site internet" large>
+                {(idc) => <input id={idc} value={form.siteWeb} onChange={(e) => maj("siteWeb", e.target.value)} inputMode="url" maxLength={500} placeholder="ex. www.dell.com/fr-fr" autoComplete="url" />}
               </Champ>
             </div>
           </fieldset>

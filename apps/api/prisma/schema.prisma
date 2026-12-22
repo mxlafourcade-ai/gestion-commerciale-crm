@@ -44,6 +44,7 @@ model Societe {
   tiers             Tiers[]
   familles          Famille[]
   articles          Article[]
+  importsCatalogue  ImportCatalogue[]
   depots            Depot[]
   compteurs         Compteur[]
   pieces            PieceVente[]
@@ -75,10 +76,12 @@ model Tiers {
   grilleTarifaire    String?
   source             String?
   compteComptable    String? // compte tiers dans Sage ; vide = code client
+  siteWeb            String? // site d'un fournisseur, où l'assistant va chercher ses articles
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
   contacts           Contact[]
   articlesFournis    ArticleFournisseur[]
+  importsCatalogue   ImportCatalogue[]
   pieces             PieceVente[]
   reglements         Reglement[]
   opportunites       Opportunite[]
@@ -199,6 +202,88 @@ model ArticleFournisseur {
   createdAt            DateTime @default(now())
 
   @@unique([articleId, fournisseurId])
+}
+
+// ---------- Catalogue d'un fournisseur lu sur son site par l'IA ----------
+// Zone de travail : rien n'entre au catalogue tant que l'utilisateur n'a pas créé les articles.
+
+enum StatutImportCatalogue {
+  RECHERCHE_GAMMES // l'IA cherche les gammes de produits du site
+  LECTURE // l'IA lit les gammes choisies
+  PRET // rien en cours : on choisit des gammes ou on crée des articles
+  ECHEC // la recherche des gammes n'a pas abouti
+}
+
+enum StatutGamme {
+  NON_LUE
+  A_LIRE
+  EN_COURS
+  LUE
+  ECHEC
+}
+
+enum StatutLigneCatalogue {
+  PROPOSEE
+  CREEE // article créé au catalogue
+  RATTACHEE // article déjà au catalogue : seul le fournisseur lui a été rattaché
+}
+
+model ImportCatalogue {
+  id            String                @id @default(uuid())
+  societeId     String // société propriétaire du catalogue
+  societe       Societe               @relation(fields: [societeId], references: [id])
+  fournisseurId String
+  fournisseur   Tiers                 @relation(fields: [fournisseurId], references: [id])
+  url           String // page de départ
+  domaine       String // l'IA ne consulte que ce domaine
+  statut        StatutImportCatalogue @default(RECHERCHE_GAMMES)
+  erreur        String?
+  remarque      String?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  gammes        GammeCatalogue[]
+  lignes        LigneCatalogue[]
+
+  @@index([societeId, fournisseurId])
+}
+
+model GammeCatalogue {
+  id          String           @id @default(uuid())
+  importId    String
+  import      ImportCatalogue  @relation(fields: [importId], references: [id], onDelete: Cascade)
+  ordre       Int
+  libelle     String
+  url         String?
+  familleCode String?
+  statut      StatutGamme      @default(NON_LUE)
+  complete    Boolean          @default(false) // faux : il reste sans doute des articles non trouvés
+  erreur      String?
+  lignes      LigneCatalogue[]
+}
+
+model LigneCatalogue {
+  id                   String               @id @default(uuid())
+  importId             String
+  import               ImportCatalogue      @relation(fields: [importId], references: [id], onDelete: Cascade)
+  gammeId              String
+  gamme                GammeCatalogue       @relation(fields: [gammeId], references: [id], onDelete: Cascade)
+  designation          String
+  description          String?
+  marque               String?
+  referenceFabricant   String
+  referenceNormalisee  String
+  referenceFournisseur String?
+  familleCode          String?
+  type                 TypeArticle
+  suiviSerie           Boolean
+  garantieMois         Int?
+  dureeMois            Int?
+  urlSource            String?
+  fiable               Boolean // référence retrouvée telle quelle dans les pages consultées
+  statut               StatutLigneCatalogue @default(PROPOSEE)
+  articleId            String?
+
+  @@unique([importId, referenceNormalisee])
 }
 
 // ---------- Pièces de vente (devis, commandes ; puis livraisons, factures, avoirs) ----------

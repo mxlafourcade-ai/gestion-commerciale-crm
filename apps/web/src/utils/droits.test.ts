@@ -28,6 +28,7 @@ describe("droits", () => {
     expect(droitPourPage("/clients/nouveau")).toBe("clients");
     expect(droitPourPage("/clients/import")).toBe("clients");
     expect(droitPourPage("/articles/assistant")).toBe("catalogue");
+    expect(droitPourPage("/articles/fournisseur/abc")).toBe("catalogue");
     expect(droitPourPage("/factures/nouvelle")).toBe("ventes");
     expect(droitPourPage("/stock/reception")).toBe("stock");
     expect(droitPourPage("/stock/inventaire")).toBe("stock");
