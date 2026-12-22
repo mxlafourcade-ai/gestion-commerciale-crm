@@ -842,3 +842,8 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 @media print {
   .zone-principale { display: block; }
 }
+
+/* Catalogue lu sur le site d'un fournisseur */
+.table-haute { max-height: 34rem; overflow-y: auto; }
+.table-haute .table thead th { position: sticky; top: 0; z-index: 1; }
+.liste-fournisseurs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }

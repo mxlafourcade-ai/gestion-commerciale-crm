@@ -5,6 +5,7 @@ import { ImportClients } from "./pages/ImportClients";
 import { ListeArticles } from "./pages/ListeArticles";
 import { FicheArticle } from "./pages/FicheArticle";
 import { AssistantArticle } from "./pages/AssistantArticle";
+import { ChoixFournisseurCatalogue, PageCatalogueFournisseur } from "./pages/CatalogueFournisseur";
 import { ListePieces } from "./pages/ListePieces";
 import { PagePiece } from "./pages/EditeurPiece";
 import { ImpressionPiece } from "./pages/ImpressionPiece";
@@ -114,6 +115,8 @@ function Application() {
             <Route path="/articles" element={<ListeArticles />} />
             <Route path="/articles/nouveau" element={<FicheArticle />} />
             <Route path="/articles/assistant" element={<AssistantArticle />} />
+            <Route path="/articles/fournisseur" element={<ChoixFournisseurCatalogue />} />
+            <Route path="/articles/fournisseur/:id" element={<PageCatalogueFournisseur />} />
             <Route path="/articles/:id" element={<FicheArticle />} />
             <Route path="/devis" element={<ListePieces key="devis" type="DEVIS" />} />
             <Route path="/devis/nouveau" element={<PagePiece type="DEVIS" />} />

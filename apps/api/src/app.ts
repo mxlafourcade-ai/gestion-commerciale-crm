@@ -21,9 +21,11 @@ import { analyseurParDefaut, type AnalyseurRDV } from "./ia/analyseRdv.js";
 import { fournisseurParDefaut, type FournisseurIA } from "./ia/propositionArticle.js";
 import { lecteurBLParDefaut, type LecteurBL } from "./ia/lectureBL.js";
 import { routesReceptionBL } from "./routes/receptionBL.js";
+import { explorateurParDefaut, type ExplorateurCatalogue } from "./ia/explorationCatalogue.js";
+import { routesCatalogueFournisseur } from "./routes/catalogueFournisseur.js";
 import { confianceProxy, servirFront } from "./production.js";
 
-export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA; lecteurBL?: LecteurBL; analyseur?: AnalyseurRDV; transcripteur?: Transcripteur; fetchMicrosoft?: typeof fetch; sansAuthentification?: boolean } = {}) {
+export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurIA; lecteurBL?: LecteurBL; explorateur?: ExplorateurCatalogue; analyseur?: AnalyseurRDV; transcripteur?: Transcripteur; fetchMicrosoft?: typeof fetch; sansAuthentification?: boolean } = {}) {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: confianceProxy() });
   app.register(cors, { origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" });
   app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
@@ -68,6 +70,7 @@ export function construireApp(prisma: PrismaClient, options: { ia?: FournisseurI
   app.register(async (scope) => routesAudio(scope, prisma, options.transcripteur ?? transcripteurParDefaut(), { purgeAuto: process.env.NODE_ENV !== "test" }));
   app.register(async (scope) => routesMicrosoft(scope, prisma, new ServiceMicrosoft(prisma, options.fetchMicrosoft)));
   app.register(async (scope) => routesArticles(scope, prisma, options.ia ?? fournisseurParDefaut()));
+  app.register(async (scope) => void routesCatalogueFournisseur(scope, prisma, options.explorateur ?? explorateurParDefaut(), { reprise: process.env.NODE_ENV !== "test" }));
   // Production : l'API sert aussi l'application web construite (une seule origine).
   servirFront(app);
   return app;

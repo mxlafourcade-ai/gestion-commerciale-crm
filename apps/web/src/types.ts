@@ -25,6 +25,7 @@ export interface Tiers {
   conditionsPaiement: string | null;
   grilleTarifaire: string | null;
   compteComptable: string | null;
+  siteWeb: string | null;
   source: string | null;
   createdAt: string;
   updatedAt: string;
@@ -48,6 +49,7 @@ export interface ClientSaisi {
   conditionsPaiement: string | null;
   grilleTarifaire: string | null;
   compteComptable: string | null;
+  siteWeb: string | null;
 }
 
 export interface Anomalie {
@@ -208,6 +210,47 @@ export interface PropositionArticle {
   confiance: "haute" | "moyenne" | "faible";
   aVerifier: string[];
   doublons: Doublon[];
+}
+
+// --- Catalogue d'un fournisseur lu sur son site ---
+
+export interface GammeCatalogue {
+  id: string;
+  libelle: string;
+  url: string | null;
+  familleCode: string | null;
+  statut: "NON_LUE" | "A_LIRE" | "EN_COURS" | "LUE" | "ECHEC";
+  complete: boolean;
+  erreur: string | null;
+  nbLignes: number;
+}
+
+export interface ImportCatalogue {
+  id: string;
+  url: string;
+  domaine: string;
+  statut: "RECHERCHE_GAMMES" | "LECTURE" | "PRET" | "ECHEC";
+  erreur: string | null;
+  remarque: string | null;
+  gammes: GammeCatalogue[];
+}
+
+export interface EtatCatalogueFournisseur {
+  fournisseur: FournisseurResume & { siteWeb: string | null };
+  import: ImportCatalogue | null;
+}
+
+export interface LigneCatalogue {
+  id: string;
+  gammeId: string;
+  designation: string;
+  referenceFabricant: string;
+  familleCode: string | null;
+  urlSource: string | null;
+  fiable: boolean;
+  statut: "PROPOSEE" | "CREEE" | "RATTACHEE";
+  articleId: string | null;
+  article: { id: string; code: string } | null;
 }
 
 export interface LienFournisseurSaisi {

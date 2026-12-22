@@ -43,7 +43,7 @@ export function droitPourPage(chemin: string): Droit | null {
   if (c.startsWith("/utilisateurs") || c.startsWith("/parametres/societe")) return "administration";
   if (c.startsWith("/comptabilite")) return "comptabilite";
   if (c === "/clients/nouveau" || c === "/clients/import") return "clients";
-  if (c === "/articles/nouveau" || c === "/articles/assistant") return "catalogue";
+  if (c === "/articles/nouveau" || c === "/articles/assistant" || /^\/articles\/fournisseur(\/|$)/.test(c)) return "catalogue";
   if (c === "/devis/nouveau" || c === "/factures/nouvelle") return "ventes";
   if (c === "/crm/opportunites/nouvelle" || c === "/crm/activites/nouvelle") return "ventes";
   if (/^\/stock\/(reception|sortie|retour|transfert|inventaire)$/.test(c)) return "stock";

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { analyserClasseur } from "../domain/importClients.js";
+import { lireSite } from "../domain/catalogueFournisseur.js";
 import { normaliserSiren, sirenValide, tvaDepuisSiren } from "../domain/identifiants.js";
 import { journaliser } from "../auditStore.js";
 import { societeActive } from "../societes.js";
@@ -23,6 +24,7 @@ const champsClient = z.object({
   conditionsPaiement: z.string().nullish(),
   grilleTarifaire: z.string().nullish(),
   compteComptable: z.string().trim().regex(/^[0-9A-Z]{1,17}$/, "Compte tiers : chiffres et lettres majuscules, 17 caractères au plus.").nullish(),
+  siteWeb: z.string().max(500).nullish(),
 });
 
 const corpsCreation = champsClient.extend({
@@ -31,6 +33,15 @@ const corpsCreation = champsClient.extend({
   pays: z.string().default("France"),
 });
 
+
+/** Site saisi ramené à une adresse complète ; vide = effacé, absent = inchangé. */
+function siteNormalise(saisie: string | null | undefined): string | null | undefined {
+  if (saisie == null) return saisie;
+  if (!saisie.trim()) return null;
+  const site = lireSite(saisie);
+  if (!site) throw Object.assign(new Error("Site internet invalide. Exemple : www.dell.com/fr-fr"), { statusCode: 400 });
+  return site.url;
+}
 
 export function routesClients(app: FastifyInstance, prisma: PrismaClient) {
   const utilisateur = "systeme"; // remplacé dans le journal par l'utilisateur connecté (voir auditStore)
@@ -60,7 +71,7 @@ export function routesClients(app: FastifyInstance, prisma: PrismaClient) {
     const siren = normaliserSiren(data.siren);
     if (siren && !sirenValide(siren)) return reply.code(400).send({ message: `SIREN invalide : ${siren}.` });
     const cree = await prisma.$transaction(async (tx) => {
-      const t = await tx.tiers.create({ data: { ...data, siren, tvaIntracom: data.tvaIntracom ?? (siren ? tvaDepuisSiren(siren) : null), societeId: societeActive().idClients } });
+      const t = await tx.tiers.create({ data: { ...data, siteWeb: siteNormalise(data.siteWeb), siren, tvaIntracom: data.tvaIntracom ?? (siren ? tvaDepuisSiren(siren) : null), societeId: societeActive().idClients } });
       await journaliser(tx, { utilisateur, action: "creation", objet: "Tiers", objetId: t.id, apres: t });
       return t;
     });
@@ -75,7 +86,7 @@ export function routesClients(app: FastifyInstance, prisma: PrismaClient) {
     const avant = await prisma.tiers.findFirst({ where: { id, societeId: societeActive().idClients } });
     if (!avant) return reply.code(404).send({ message: "Client introuvable." });
     return prisma.$transaction(async (tx) => {
-      const t = await tx.tiers.update({ where: { id }, data: { ...data, ...(siren !== undefined ? { siren } : {}) } });
+      const t = await tx.tiers.update({ where: { id }, data: { ...data, siteWeb: siteNormalise(data.siteWeb), ...(siren !== undefined ? { siren } : {}) } });
       await journaliser(tx, { utilisateur, action: "modification", objet: "Tiers", objetId: id, avant, apres: t });
       return t;
     });
